@@ -1,5 +1,7 @@
 # cyber-plug: security scanning, guardrails and progress tracking for Claude Code
 
+[![tests](https://github.com/Nikhilthalappalli/cyber-plug/actions/workflows/tests.yml/badge.svg)](https://github.com/Nikhilthalappalli/cyber-plug/actions/workflows/tests.yml)
+
 A **defensive** Claude Code plugin for the project Claude is working on.
 
 **Security:**
@@ -198,7 +200,13 @@ the work is going well, both while it happens and afterwards.
 
 ### Where you see it
 
-- **Dashboard:** `.cyberplug/observe/dashboard.html`, refreshed at the end of every turn. It's a single offline page. It opens with a plain-language summary, then shows the features board, bugs, threats with a trend line, the timeline by prompt, test runs, tools, the files changed most, and insights.
+- **Dashboard:** `.cyberplug/observe/dashboard.html`, refreshed at the end of every turn. It's a single offline page with one view per page:
+  - **Overview:** a plain-language summary, four number cards that compare with the session, the session trace (every edit, command, test run, read and security event on a timeline, with numbered prompts), and the top items that need attention and the work in progress.
+  - **Work:** features and bugs with filters. Each feature shows how long it took and the tokens used in the turns that worked on it.
+  - **Needs attention:** insights, most serious first, filtered by risk, warning or note.
+  - **Security:** open threats over time, then the open, fixed, blocked and accepted threats.
+  - **Activity:** every test run, command health (the commands that fail most often), token use by session and by feature, files changed and tools used.
+  - **Log:** the session grouped by prompt, with `T+mm:ss` time codes and tokens per prompt.
 - **Live view:** `/cyber-plug:observe --live` or `cyberplug observe serve` opens the same page, updating within a second of each change.
 - **Companion:** an optional separate plugin with a status-line count, the `/progress` side pane, and alerts for new risks.
 - **Review:** `/cyber-plug:observe-review` runs a read-only reviewer agent that records findings labelled "Review". It costs tokens, so it only runs when you start it.
@@ -227,6 +235,7 @@ Each is on by default. Set the variable to `off` to turn it off.
 - Prompts, commands, titles and notes have secrets redacted and invisible characters made visible before they are written. They are capped in length, and stored in fields marked `_untrusted`.
 - Tool output is never stored, only a short excerpt of an error.
 - Edits are stored as a line count, never their content.
+- Token use is read from Claude Code's own session record (`transcript_path`) at the end of each turn. Only the four counts are kept: input, cache write, cache read and output. No transcript text is stored.
 - Retention: 50 session timelines of at most 5 MB each, 50 prompts per session, and 500 insights.
 
 ---
@@ -295,7 +304,7 @@ tests/                       pytest suite + deliberately flawed fixtures
 ## Testing
 
 ```bash
-.venv/Scripts/python -m pytest -q    # ~260 tests, ~1 min, no network
+.venv/Scripts/python -m pytest -q    # ~270 tests, ~1 min, no network; CI runs them on Windows, macOS and Linux
 claude plugin test companion         # the companion's own tests (also run from pytest when `claude` is installed)
 ```
 

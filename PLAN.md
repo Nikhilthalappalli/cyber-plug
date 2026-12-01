@@ -233,6 +233,18 @@ Recording an agent is sensitive data. These rules are not negotiable:
 - **Shipping files:** README sections, `.claude-plugin/marketplace.json` listing both plugins, version 0.2.0, and a settings table in which every feature is on by default and has its own `off` switch.
 - **Commit and publish:** `v0.2.0`, published at https://github.com/Nikhilthalappalli/cyber-plug, with the README install lines filled in.
 
+### 7.2 Follow-up audit and 0.3.0
+
+An audit against this plan, after publishing, found these gaps. All are closed in 0.3.0:
+- **Threat trend:** dropped in the unslop redesign, now back as the Security view's chart.
+- **Time and tokens per task:** feature time comes from its history. Tokens are read from the session transcript (`observe/tokens.py`).
+- **Command health:** shown on the Activity view.
+- **Fix edits:** the edits between a test failure and the next pass are recorded on the inferred bug.
+- **Docs:** they described the old dashboard and are updated.
+- **Install from GitHub:** tested in an isolated config, including the README's one-step form.
+- **CI:** added for Windows, macOS and Linux on Python 3.11 and 3.13.
+- **Security review:** `/security-review` ran on the 0.3.0 branch and found nothing.
+
 ## 8. Skills to use while building
 
 | Area | Skill / tool |

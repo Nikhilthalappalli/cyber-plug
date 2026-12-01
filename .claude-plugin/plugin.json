@@ -1,6 +1,6 @@
 {
   "name": "cyber-plug",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AI-aware security scanner and guardrails, plus progress tracking for the work Claude does: scans the project (AI/agentic, Claude Code config, code, dependencies, infra), blocks risky agent actions, records features, bugs, threats and live insights, and shows them on an offline or live dashboard.",
   "author": {
     "name": "cyber-plug contributors"
