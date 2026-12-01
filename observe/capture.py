@@ -22,6 +22,7 @@ import re
 from pathlib import Path
 
 from . import analyzer as A
+from . import tokens as T
 from . import ledger as L
 from . import state as S
 
@@ -173,6 +174,9 @@ def normalize(payload: dict, root: Path) -> dict | None:
     elif name == "SubagentStop":
         ev.update(event="subagent_stop", agent=S.clean(payload.get("agent_type"), 64),
                   detail_untrusted=S.clean(payload.get("last_assistant_message"), DETAIL))
+        used, _ = T.read_usage(payload.get("agent_transcript_path"), 0)
+        if T.total(used):
+            ev["tokens"] = used
     elif name == "PreCompact":
         ev.update(event="compact", detail_untrusted=S.clean(payload.get("trigger"), 32))
     elif name == "Stop":
@@ -277,7 +281,8 @@ def read_recent_events(root: Path, session: str, max_bytes: int = RECENT_BYTES) 
 
 # --- state updates ----------------------------------------------------------------
 
-def apply(state: dict, ev: dict, payload: dict, previous_test: str | None = None) -> None:
+def apply(state: dict, ev: dict, payload: dict, previous_test: str | None = None,
+          fix_files: list[str] | tuple = ()) -> None:
     sid, ts = ev["session"], ev["ts"]
     kind = ev["event"]
     if kind == "session_start":
@@ -288,14 +293,41 @@ def apply(state: dict, ev: dict, payload: dict, previous_test: str | None = None
         S.record_tool_call(state, sid, ev["tool"], failed=not ev["ok"], files=ev.get("files", ()),
                            command=payload.get("tool_name") in SHELL_TOOLS, test_status=ev.get("test"), ts=ts)
         if ev.get("test"):
-            L.infer_test_outcome(state, ev, previous_test)
+            L.infer_test_outcome(state, ev, previous_test, fix_files=fix_files)
     elif kind == "compact":
         S.record_compaction(state, sid, ts=ts)
+    elif kind == "subagent_stop" and ev.get("tokens"):
+        S.record_subagent_tokens(state, sid, ev["tokens"], ts=ts)
     elif kind == "session_end":
         S.end_session(state, sid, reason=str(payload.get("reason") or "other"), ts=ts)
 
 
-STATEFUL = {"session_start", "prompt", "tool", "compact", "session_end"}
+STATEFUL = {"session_start", "prompt", "tool", "compact", "session_end", "subagent_stop"}
+
+
+def files_edited_since_failure(events: list[dict], ev: dict) -> list[str]:
+    """Files edited between the last failing run of this test command and now: the likely fix."""
+    out: list[str] = []
+    for prev in reversed(events):
+        if prev.get("event") != "tool":
+            continue
+        if prev.get("test") == "fail" and prev.get("target_untrusted") == ev.get("target_untrusted"):
+            break
+        if prev.get("ok"):
+            out.extend(f for f in reversed(prev.get("files", ())) if f not in out)
+    return list(reversed(out))[:20]  # in the order they were edited
+
+
+def turn_tokens(root: Path, payload: dict, ev: dict, recent: list[dict]) -> tuple[dict, int, dict]:
+    """(main transcript usage since the last turn, the new offset, subagent usage in this turn)."""
+    sess = S.get_session(S.load(root), ev["session"])
+    offset = int(sess.get("transcript_offset", 0)) if sess else 0
+    main, new_offset = T.read_usage(payload.get("transcript_path"), offset)
+    subs = T.zero()
+    for e in A.this_turn(recent):
+        if e.get("event") == "subagent_stop" and isinstance(e.get("tokens"), dict):
+            subs = T.add(subs, e["tokens"])
+    return main, new_offset, subs
 REFRESH_DASHBOARD_ON = {"turn_end", "session_end"}
 
 
@@ -376,14 +408,25 @@ def handle(payload: dict, root: Path | None = None) -> dict | None:
         kind == "tool" and (not ev["ok"] or bool(ev.get("files"))))
     recent = read_recent_events(root, ev["session"]) if needs_timeline else []
     previous_test = L.previous_test_status(recent, ev) if ev.get("test") else None
+    fix_files = files_edited_since_failure(recent, ev) if ev.get("test") == "pass" and previous_test == "fail" else []
+    usage = None
+    if kind == "turn_end":
+        main, new_offset, subs = turn_tokens(root, payload, ev, recent)
+        usage = (main, new_offset, subs)
+        if T.total(main) or T.total(subs):
+            ev["tokens"] = T.add(main, subs)
+        turn_started = next((e["ts"] for e in reversed(recent) if e.get("event") == "prompt"), None)
     append_event(root, ev)
     timeline = recent + [ev]
     analyze = analysis_enabled() and needs_timeline
 
-    if kind in STATEFUL or (kind == "turn_end" and analyze):
+    if kind in STATEFUL or kind == "turn_end":
         def fn(st: dict) -> None:
             if kind in STATEFUL:
-                apply(st, ev, payload, previous_test)
+                apply(st, ev, payload, previous_test, fix_files)
+            if usage is not None:
+                S.record_turn_tokens(st, ev["session"], usage[0], offset=usage[1], turn_started=turn_started,
+                                     subagents=usage[2], ts=ev["ts"])
             if analyze:
                 A.live_checks(st, timeline, ev)
                 if kind == "turn_end":

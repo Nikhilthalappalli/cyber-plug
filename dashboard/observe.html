@@ -309,6 +309,10 @@ details.row[open] > summary { background: var(--raised); }
     </section>
 
     <section class="view" data-view="security" aria-label="Security" hidden>
+      <section class="card trace" aria-labelledby="h-threat-trend" style="margin-bottom:16px">
+        <header><h2 id="h-threat-trend"></h2><div class="legend" id="trend-legend"></div></header>
+        <div class="body" id="threat-trend"></div>
+      </section>
       <section class="card">
         <header><p class="lede" id="threats-lede"></p></header>
         <div class="body" id="threats"></div>
@@ -321,6 +325,16 @@ details.row[open] > summary { background: var(--raised); }
         <div class="body" id="testruns"></div>
       </section>
       <div class="grid split" style="margin-top:16px">
+        <section class="card" aria-labelledby="h-commands">
+          <header><h2 id="h-commands"></h2><p class="lede" id="commands-lede"></p></header>
+          <div class="body" id="commands"></div>
+        </section>
+        <section class="card" aria-labelledby="h-tokens">
+          <header><h2 id="h-tokens"></h2><p class="lede" id="tokens-lede"></p></header>
+          <div class="body" id="tokens"></div>
+        </section>
+      </div>
+      <div class="grid split">
         <section class="card"><div class="body" id="files"></div></section>
         <section class="card"><div class="body" id="tools"></div></section>
       </div>
@@ -370,6 +384,26 @@ details.row[open] > summary { background: var(--raised); }
   function words(n) { return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] || String(n); }
   function count(items, key, value) { return items.filter(function (i) { return i[key] === value; }).length; }
   function inList(v, list) { return list.indexOf(v) >= 0; }
+  function tokTotal(t) { return t ? (t.input || 0) + (t.cache_write || 0) + (t.cache_read || 0) + (t.output || 0) : 0; }
+  function fmtTok(n) {
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, "") + "k";
+    return String(n);
+  }
+  function tokens(t) { var n = tokTotal(t); return n ? fmtTok(n) + " tokens" : ""; }
+  function span(ms) {
+    var m = Math.round(ms / 60000);
+    if (m < 1) return "under a minute";
+    if (m < 60) return plural(m, "min", "min");
+    var h = Math.floor(m / 60), r = m % 60;
+    return h + " h" + (r ? " " + r + " min" : "");
+  }
+  // From the first time work started on a feature to when it was done.
+  function featureTime(f) {
+    var start = (f.history.filter(function (h) { return h.status === "in_progress"; })[0] || f.history[0] || {}).ts;
+    var done = f.history.filter(function (h) { return h.status === "done"; }).slice(-1)[0];
+    return start && done ? Date.parse(done.ts) - Date.parse(start) : null;
+  }
   function short(s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
   function clock(ts) { return ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""; }
   function when(ts) {
@@ -455,12 +489,13 @@ details.row[open] > summary { background: var(--raised); }
     var next = isDark() ? "light" : "dark";
     rootEl.setAttribute("data-theme", next);
     try { localStorage.setItem("cyberplug-theme", next); } catch (e) {}
-    themeButton(); drawTrace();
+    themeButton(); drawTrace(); drawThreatTrend();
   });
 
   // ---------- static chrome ----------
   var HEADS = { "h-trace": ["trace", "Session trace"], "h-attention-preview": ["bell", "Needs attention"], "h-work-preview": ["work", "In progress"],
-                "h-tests": ["check", "Test runs"] };
+                "h-tests": ["check", "Test runs"], "h-threat-trend": ["shield", "Open threats over time"],
+                "h-commands": ["trace", "Commands"], "h-tokens": ["files", "Tokens"] };
   Object.keys(HEADS).forEach(function (id) { var h = byId(id); h.appendChild(icon(HEADS[id][0])); h.appendChild(document.createTextNode(HEADS[id][1])); });
 
   // ---------- views: one at a time, kept in the address so back and reload work ----------
@@ -483,7 +518,8 @@ details.row[open] > summary { background: var(--raised); }
     crumb.appendChild(document.createTextNode(id === "overview" ? "Progress" : "Progress / " + viewLabel(id)));
     if (DATA) header();
     if (scroll) window.scrollTo(0, 0);
-    if (id === "overview") drawTrace();  // its width is only known once visible
+    if (id === "overview") drawTrace();  // their width is only known once visible
+    if (id === "security") drawThreatTrend();
   }
   window.addEventListener("hashchange", function () { showView(viewFromHash(), true); });
 
@@ -575,7 +611,7 @@ details.row[open] > summary { background: var(--raised); }
       var b = el("button", { "class": "navbtn sess", type: "button", "aria-current": current && current.id === id ? "true" : "false" }, [
         s.ended_at ? icon("ring", "var(--neutral)", 16) : icon("dot", "var(--accent)", 16),
         el("span", null, [el("span", { "class": "t", text: when(s.started_at) }),
-          el("span", { "class": "s", text: plural(s.turns, "prompt") + ", " + plural(s.tool_calls, "call") + (s.ended_at ? "" : ", running") })]),
+          el("span", { "class": "s", text: plural(s.turns, "prompt") + ", " + plural(s.tool_calls, "call") + (tokTotal(s.tokens) ? ", " + tokens(s.tokens) : "") + (s.ended_at ? "" : ", running") })]),
         el("span")
       ]);
       b.addEventListener("click", function () { current = s; render(DATA); });  // every T+ code is relative to this session
@@ -723,7 +759,7 @@ details.row[open] > summary { background: var(--raised); }
     var runs = tools.filter(function (e) { return e.test; }), passed = runs.filter(function (e) { return e.test === "pass"; }).length;
     var edits = items.filter(function (x) { return x.lane === "edits"; }).length, guards = all.filter(function (e) { return e.event === "guard"; }).length;
     var cap = plural(tools.length, "tool call") + " across " + plural(prompts.length, "prompt") + ": " + plural(edits, "edit") + ", " +
-      plural(runs.length, "test run") + " (" + passed + " passed)" + (failed ? ", " + failed + " failed" : "") + (guards ? ", " + plural(guards, "guard decision") : "");
+      plural(runs.length, "test run") + " (" + passed + " passed)" + (failed ? ", " + failed + " failed" : "") + (guards ? ", " + plural(guards, "guard decision") : "") + (tokTotal(current.tokens) ? ". " + fmtTok(tokTotal(current.tokens)) + " tokens in this session" : "");
     host.appendChild(el("p", { "class": "caption", text: cap }));
     var table = el("table", { "class": "data" }, [el("thead", null, [el("tr", null, ["Time", "Lane", "What", "Detail"].map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", null, items.map(function (it) {
@@ -734,7 +770,7 @@ details.row[open] > summary { background: var(--raised); }
     host.appendChild(el("details", { "class": "tablebox" }, [el("summary", { text: "Show as table" }), table]));
   }
   var resizeTimer;
-  window.addEventListener("resize", function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawTrace, 120); });
+  window.addEventListener("resize", function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { drawTrace(); drawThreatTrend(); }, 120); });
 
   // ---------- rows ----------
   function chips(files) { return el("ul", { "class": "chips" }, files.map(function (f) { return el("li", { text: f }); })); }
@@ -762,9 +798,13 @@ details.row[open] > summary { background: var(--raised); }
   }
   var FEATURE_OPEN = ["in_progress", "blocked", "planned"], BUG_OPEN = ["found", "fixing"];
   function featureRow(f) {
+    var took = featureTime(f), tk = tokTotal(f.tokens), effort = [];
+    if (took != null) effort.push("Took " + span(took) + " from start to done");
+    if (tk) effort.push("about " + fmtTok(tk) + " tokens in the turns that worked on it (" + fmtTok((f.tokens.cache_read || 0)) + " read from cache)");
     return row("f:" + f.id, statusMark(FEATURE, f.status), f.id, f.title_untrusted,
-      (f.files.length ? plural(f.files.length, "file") + "  " : "") + stamp(f.updated_at),
-      [block("Notes", para(f.notes_untrusted)), block("Files", f.files.length ? chips(f.files) : null), block("History", history(f, FEATURE))]);
+      (took != null ? span(took) + "  " : f.files.length ? plural(f.files.length, "file") + "  " : "") + stamp(f.updated_at),
+      [block("Notes", para(f.notes_untrusted)), block("Effort", effort.length ? para(effort.join(", ")) : null),
+       block("Files", f.files.length ? chips(f.files) : null), block("History", history(f, FEATURE))]);
   }
   function bugRow(b) {
     return row("b:" + b.id, statusMark(BUG, b.status), b.id, b.title_untrusted, SEV[b.severity][2] + "  " + stamp(b.updated_at),
@@ -848,12 +888,12 @@ details.row[open] > summary { background: var(--raised); }
   }
 
   function ranked(obj) { return Object.keys(obj).map(function (k) { return [k, obj[k]]; }).sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); }); }
-  function rankedList(host, title, entries, isPath, empty) {
+  function rankedList(host, title, entries, isPath, empty, fmt) {
     host.appendChild(el("p", { "class": "sub", style: "margin-top:0", text: title }));
     if (!entries.length) { host.appendChild(el("p", { "class": "empty", text: empty })); return; }
     var max = entries[0][1];
     host.appendChild(el("ul", { "class": "ranked" }, entries.slice(0, 12).map(function (kv) {
-      return el("li", null, [el("span", { "class": "name" + (isPath ? " path" : ""), text: kv[0], title: kv[0] }), el("span", { "class": "n", text: String(kv[1]) }),
+      return el("li", null, [el("span", { "class": "name" + (isPath ? " path" : ""), text: kv[0], title: kv[0] }), el("span", { "class": "n", text: fmt ? fmt(kv[1]) : String(kv[1]) }),
         el("span", { "class": "bar" }, [el("i", { style: "width:" + Math.max(3, kv[1] / max * 100) + "%" })])]);
     })));
   }
@@ -879,6 +919,110 @@ details.row[open] > summary { background: var(--raised); }
           el("td", { "class": "mono", text: when(r.e.ts) + "  " + tcode(r.e.ts, r.s.started_at) }),
           el("td", { "class": "mono", text: r.e.duration_ms != null ? (r.e.duration_ms >= 1000 ? (r.e.duration_ms / 1000).toFixed(1) + " s" : r.e.duration_ms + " ms") : "" })]);
       }))]));
+  }
+
+  // ---------- Security: open threats over time (a step line on real time) ----------
+  function threatSeries() {
+    var changes = [];
+    ST.threats.forEach(function (t) {
+      var isOpen = false;
+      t.history.forEach(function (h) {
+        var nowOpen = h.status === "open" || h.status === "reopened";
+        if (nowOpen !== isOpen) { changes.push({ ts: h.ts, d: nowOpen ? 1 : -1, t: t }); isOpen = nowOpen; }
+      });
+    });
+    changes.sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0; });
+    var pts = [], n = 0;
+    changes.forEach(function (c) { n += c.d; pts.push({ ts: c.ts, v: n, c: c }); });
+    return pts;
+  }
+  function drawThreatTrend() {
+    var host = byId("threat-trend"), lg = byId("trend-legend");
+    if (!host || !ST) return;
+    host.textContent = ""; lg.textContent = "";
+    var pts = threatSeries();
+    [["var(--text-2)", "Open threats"], ["var(--neg)", "Opened"], ["var(--pos)", "Fixed"]].forEach(function (l) {
+      lg.appendChild(el("span", null, [el("i", { style: "background:" + l[0] + (l[1] === "Open threats" ? ";height:2px" : "") }), l[1]]));
+    });
+    if (!pts.length) { host.appendChild(el("p", { "class": "empty", text: "No threat has been opened or fixed yet" })); return; }
+    var end = DATA.rendered_at > pts[pts.length - 1].ts ? DATA.rendered_at : pts[pts.length - 1].ts;
+    var W = Math.max(320, host.clientWidth), L = 36, R = 12, T = 12, B = 28, H = 200;
+    var t0 = Date.parse(pts[0].ts), t1 = Math.max(Date.parse(end), t0 + 60000);
+    var vmax = Math.max(1, Math.max.apply(null, pts.map(function (p) { return p.v; })));
+    function x(ts) { return L + (Date.parse(ts) - t0) / (t1 - t0) * (W - L - R); }
+    function y(v) { return T + (1 - v / vmax) * (H - T - B); }
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, height: H, role: "img",
+      "aria-label": "Open threats over time: now " + pts[pts.length - 1].v + ", at most " + vmax });
+    var step = vmax <= 4 ? 1 : Math.ceil(vmax / 4);
+    for (var v = 0; v <= vmax; v += step) {
+      s.appendChild(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--line-2)" : "var(--line)", "stroke-width": 1 }));
+      var lab = svg("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)", style: "font-family: var(--mono)" });
+      lab.textContent = String(v); s.appendChild(lab);
+    }
+    [[pts[0].ts, "start"], [end, "end"]].forEach(function (a) {
+      var tx = svg("text", { x: x(a[0]), y: H - 8, "text-anchor": a[1], "font-size": 11, fill: "var(--muted)", style: "font-family: var(--mono)" });
+      tx.textContent = when(a[0]); s.appendChild(tx);
+    });
+    var d = "M" + x(pts[0].ts) + " " + y(0) + " V" + y(pts[0].v);
+    for (var i = 1; i < pts.length; i++) d += " H" + x(pts[i].ts) + " V" + y(pts[i].v);
+    d += " H" + x(end);
+    s.appendChild(svg("path", { d: d, fill: "none", stroke: "var(--text-2)", "stroke-width": 2, "stroke-linejoin": "round" }));
+    pts.forEach(function (p) {
+      var dot = svg("circle", { cx: x(p.ts), cy: y(p.v), r: 4.5, fill: p.c.d > 0 ? "var(--neg)" : "var(--pos)", stroke: "var(--card)", "stroke-width": 2, tabindex: 0 });
+      var label = (p.c.d > 0 ? "Opened: " : "Fixed: ") + p.c.t.title_untrusted;
+      dot.addEventListener("mouseenter", function (ev) { showTip(ev, [when(p.ts) + ", " + plural(p.v, "open threat"), label, (p.c.t.file || "") + (p.c.t.line ? ":" + p.c.t.line : "")]); });
+      dot.addEventListener("mousemove", moveTip); dot.addEventListener("mouseleave", hideTip);
+      s.appendChild(dot);
+    });
+    host.appendChild(s);
+    var opened = pts.filter(function (p) { return p.c.d > 0; }).length, fixed = pts.length - opened;
+    host.appendChild(el("p", { "class": "caption", text: plural(opened, "threat") + " opened and " + fixed + " fixed since " + when(pts[0].ts) + ". Now " + plural(pts[pts.length - 1].v, "open threat") }));
+    host.appendChild(el("details", { "class": "tablebox" }, [el("summary", { text: "Show as table" }), el("table", { "class": "data" }, [
+      el("thead", null, [el("tr", null, ["When", "Change", "Threat", "Open after"].map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", null, pts.slice().reverse().map(function (p) {
+        return el("tr", null, [el("td", { "class": "mono", text: when(p.ts) }), el("td", { text: p.c.d > 0 ? "Opened" : "Fixed" }),
+          el("td", { text: p.c.t.title_untrusted }), el("td", { "class": "mono", text: String(p.v) })]);
+      }))])]));
+  }
+
+  // ---------- Activity: command health and token use ----------
+  function commandHealth() {
+    var host = byId("commands"), c = ST.activity.commands;
+    byId("commands-lede").textContent = c.run ? c.run + " run, " + c.failed + " failed (" + Math.round(c.failed / c.run * 100) + "%)" : "";
+    if (!c.run) { host.appendChild(el("p", { "class": "empty", text: "No shell commands recorded yet" })); return; }
+    var fails = {};
+    sessionIds.forEach(function (id) {
+      (TL[id] || []).forEach(function (e) {
+        if (e.event === "tool" && inList(e.tool, ["Bash", "PowerShell"]) && !e.ok && e.target_untrusted) {
+          var f = fails[e.target_untrusted] || (fails[e.target_untrusted] = { n: 0, last: null });
+          f.n += 1; f.last = e;
+        }
+      });
+    });
+    var list = Object.keys(fails).map(function (k) { return [k, fails[k]]; }).sort(function (a, b) { return b[1].n - a[1].n; });
+    host.appendChild(el("p", { "class": "sub", style: "margin-top:0", text: "Failed most often, last " + plural(sessionIds.length, "session") }));
+    if (!list.length) { host.appendChild(el("p", { "class": "empty", text: "No failed commands in the recorded sessions" })); return; }
+    host.appendChild(el("ol", { "class": "feed" }, list.slice(0, 6).map(function (kv) {
+      return el("li", null, [icon("cross", "var(--neg)"), el("span", { "class": "msg" }, [el("code", { text: kv[0] })]),
+        el("span", { "class": "meta" }, [plural(kv[1].n, "failure") + ", last " + when(kv[1].last.ts),
+          kv[1].last.detail_untrusted ? el("span", { "class": "mono ev", title: kv[1].last.detail_untrusted, text: short(kv[1].last.detail_untrusted, 90) }) : null])]);
+    })));
+  }
+  function tokenUse() {
+    var host = byId("tokens");
+    var bySession = sessions.filter(function (s) { return tokTotal(s.tokens); });
+    var all = bySession.reduce(function (a, s) { return a + tokTotal(s.tokens); }, 0);
+    byId("tokens-lede").textContent = all ? fmtTok(all) + " in " + plural(bySession.length, "session") : "";
+    if (!all) { host.appendChild(el("p", { "class": "empty", text: "Token use appears here after the next turn ends. It is read from Claude Code's own session record; only the counts are kept." })); return; }
+    rankedList(host, "By session", bySession.slice().reverse().map(function (s) { return [when(s.started_at), tokTotal(s.tokens)]; }).sort(function (a, b) { return b[1] - a[1]; }), false, "", fmtTok);
+    var feats = ST.features.filter(function (f) { return tokTotal(f.tokens); }).map(function (f) { return [f.id + "  " + f.title_untrusted, tokTotal(f.tokens)]; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+    if (feats.length) {
+      var sub = el("div", { style: "margin-top:20px" }); host.appendChild(sub);
+      rankedList(sub, "By feature, in the turns that worked on it", feats, false, "", fmtTok);
+    }
+    var cached = bySession.reduce(function (a, s) { return a + (s.tokens.cache_read || 0); }, 0);
+    host.appendChild(el("p", { "class": "caption", text: Math.round(cached / all * 100) + "% read from the prompt cache. Counts come from Claude Code's session record" }));
   }
 
   // ---------- the log ----------
@@ -935,18 +1079,21 @@ details.row[open] > summary { background: var(--raised); }
     byId("log-lede").textContent = plural(turns.filter(function (t) { return t.prompt != null; }).length, "prompt") + ", newest open. Pick another session in the sidebar";
     host.appendChild(el("ol", { "class": "turns" }, turns.map(function (t, i) {
       var tools = t.steps.filter(function (e) { return e.event === "tool"; }), failed = tools.filter(function (e) { return !e.ok; }).length;
+      var turnTok = t.steps.filter(function (e) { return e.event === "turn_end"; }).reduce(function (a, e) { return a + tokTotal(e.tokens); }, 0);
       if (t.prompt != null) n += 1;
       return el("li", { "class": "turn" }, [el("details", { "data-key": "turn:" + t.ts, open: i === turns.length - 1 ? "" : null }, [
         el("summary", null, [el("span", { "class": "num", text: t.prompt == null ? "" : String(n) }),
           el("span", { "class": "prompt" + (t.prompt == null ? " system" : ""), text: t.prompt == null ? "Before the first prompt" : t.prompt }),
-          el("span", { "class": "counts", text: tcode(t.ts, current.started_at) + "  " + plural(tools.length, "call") + (failed ? ", " + failed + " failed" : "") })]),
+          el("span", { "class": "counts", text: tcode(t.ts, current.started_at) + "  " + plural(tools.length, "call") + (failed ? ", " + failed + " failed" : "") +
+            (turnTok ? ", " + fmtTok(turnTok) + " tokens" : "") })]),
         el("ol", { "class": "steps" }, t.steps.map(stepRow))])]);
     })));
   }
 
   // ---------- render (once from the file; again on every live update) ----------
   var SECTIONS = ["summary", "stats", "legend", "trace", "features", "bugs", "insights", "threats", "files", "tools", "timeline", "sessions",
-                  "views", "work-filter", "attention-filter", "attention-preview", "work-preview", "testruns"];
+                  "views", "work-filter", "attention-filter", "attention-preview", "work-preview", "testruns",
+                  "threat-trend", "trend-legend", "commands", "tokens"];
   function keepPlace() {
     var open = {}, closed = {};
     Array.prototype.forEach.call(document.querySelectorAll("details[data-key]"), function (d) { (d.open ? open : closed)[d.getAttribute("data-key")] = true; });
@@ -963,8 +1110,8 @@ details.row[open] > summary { background: var(--raised); }
     var pick = keep && sessions.filter(function (s) { return s.id === keep; })[0];
     current = pick || sessions.filter(function (s) { return s.id === sessionIds[sessionIds.length - 1]; })[0] || null;
     SECTIONS.forEach(function (id) { byId(id).textContent = ""; });
-    ["work-lede", "threats-lede", "log-lede", "attention-lede", "tests-lede", "attention-all", "work-all"].forEach(function (id) { byId(id).textContent = ""; });
-    header(); navViews(); summary(); sessionList(); stats(); legend(); work(); insights(); previews(); threats(); activity(); timeline();
+    ["work-lede", "threats-lede", "log-lede", "attention-lede", "tests-lede", "attention-all", "work-all", "commands-lede", "tokens-lede"].forEach(function (id) { byId(id).textContent = ""; });
+    header(); navViews(); summary(); sessionList(); stats(); legend(); work(); insights(); previews(); threats(); activity(); commandHealth(); tokenUse(); timeline();
     showView(view, false);
     restore();
   }

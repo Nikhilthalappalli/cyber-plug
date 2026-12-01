@@ -162,7 +162,7 @@ def previous_test_status(events: list[dict], ev: dict) -> str | None:
     return None
 
 
-def infer_test_outcome(state: dict, ev: dict, previous: str | None) -> dict | None:
+def infer_test_outcome(state: dict, ev: dict, previous: str | None, fix_files=()) -> dict | None:
     """Turn test regressions into inferred bugs, and their recovery into fixes.
 
     A failing run only counts when the same command passed earlier (red-first TDD is not a bug).
@@ -184,6 +184,9 @@ def infer_test_outcome(state: dict, ev: dict, previous: str | None) -> dict | No
                             cause=ev.get("detail_untrusted") or "a previously passing test command now fails",
                             bug_id=existing["id"] if existing else None, session=sid, ts=ts)
     if status == "pass" and existing and existing["status"] in OPEN_BUG:
+        files = list(fix_files or ())
+        fix = ("the same test command passes again after changes to " + ", ".join(files[:5])
+               if files else "the same test command passes again")
         return S.upsert_bug(state, bug_id=existing["id"], status="fixed", source="inferred",
-                            fix="the same test command passes again", session=sid, ts=ts)
+                            fix=fix, files=files, session=sid, ts=ts)
     return None

@@ -347,6 +347,38 @@ def record_compaction(state: dict, session_id: str, ts: str | None = None) -> No
     _session(state, session_id, ts or now())["compactions"] += 1
 
 
+def _add_tokens(target: dict, tokens: dict) -> None:
+    from .tokens import add  # local: keeps the module's import list unchanged for the hooks
+
+    target["tokens"] = add(target.get("tokens"), tokens)
+
+
+def record_subagent_tokens(state: dict, session_id: str, tokens: dict, ts: str | None = None) -> None:
+    """A subagent's whole transcript, added to the session it ran in."""
+    _add_tokens(_session(state, session_id, ts or now()), tokens)
+
+
+def record_turn_tokens(state: dict, session_id: str, main: dict, *, offset: int, turn_started: str | None,
+                       subagents: dict | None = None, ts: str | None = None) -> None:
+    """One turn's usage. The main transcript's part goes to the session (subagents were added when
+    they finished); the whole turn goes to every feature that was in progress or changed this turn,
+    so a feature's figure reads as tokens spent while it was being worked on."""
+    from .tokens import add, total
+
+    ts = ts or now()
+    s = _session(state, session_id, ts)
+    _add_tokens(s, main)
+    s["transcript_offset"] = max(int(offset), 0)
+    turn = add(main, subagents)
+    if not total(turn):
+        return
+    for f in state["features"]:
+        touched = turn_started is not None and any(h["ts"] >= turn_started and h["status"] != "planned"
+                                                   for h in f["history"])  # planning is not working on it
+        if f["status"] == "in_progress" or touched:
+            _add_tokens(f, turn)
+
+
 # --- ledger: features and bugs --------------------------------------------------
 
 def _history(item: dict, status: str, session: str | None, ts: str, note: str | None = None) -> None:
