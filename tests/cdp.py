@@ -93,6 +93,15 @@ class Browser:
         self.ws = _WS(target["webSocketDebuggerUrl"])
         return self
 
+    def call(self, method: str, params: dict | None = None) -> dict:
+        """Any DevTools method, e.g. Page.captureScreenshot; returns its result."""
+        self._id += 1
+        self.ws.send(json.dumps({"id": self._id, "method": method, "params": params or {}}))
+        while True:
+            msg = json.loads(self.ws.recv())
+            if msg.get("id") == self._id:
+                return msg.get("result", {})
+
     def eval(self, expression: str):
         self._id += 1
         self.ws.send(json.dumps({"id": self._id, "method": "Runtime.evaluate",

@@ -157,7 +157,7 @@ def test_page_renders_in_a_real_browser(project, tmp_path, which):
     if which == "sample":
         assert "Claude finished one feature and fixed one bug" in dom
         assert "Password reset endpoint" in dom and "Reset token never expires" in dom
-        assert "Open threats over time" in dom and "<svg" in dom
+        assert "Session trace" in dom and "<svg" in dom
         assert "Add a password reset endpoint" in dom and "log_feature" in dom
         assert '<div class="summary" id="summary"><p>In the last session' in dom
     else:  # the script source is in the DOM too, so check the rendered elements

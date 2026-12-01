@@ -231,7 +231,7 @@ Recording an agent is sensitive data. These rules are not negotiable:
 - **Self-scan:** the scan of the plugin's own code found a literal zero-width space in a test (true positive). After fixing it the scan scores 100/100.
 - **Security review:** the `/security-review` skill needs a base branch, so the review was done by hand. It found that a repository could plant `.cyberplug/observe/observe.json` and inject text through the session-start summary. **Fixed:** the state is HMAC-signed with a per-machine key, and unsigned, tampered or other-machine files are set aside as foreign. Also hardened: `..` paths are excluded from rescans, and the companion strips control characters.
 - **Shipping files:** README sections, `.claude-plugin/marketplace.json` listing both plugins, version 0.2.0, and a settings table in which every feature is on by default and has its own `off` switch.
-- **Commit:** first commit and the `v0.2.0` tag. Publishing to GitHub is not done yet. Once there's a repository, fill `<owner>/<repo>` into the README install lines.
+- **Commit and publish:** `v0.2.0`, published at https://github.com/Nikhilthalappalli/cyber-plug, with the README install lines filled in.
 
 ## 8. Skills to use while building
 

@@ -13,6 +13,8 @@ A **defensive** Claude Code plugin for the project Claude is working on.
 - It turns patterns such as repeated failures, edit loops and untested changes into live insights.
 - It shows all of this on a dashboard that can update itself while you watch.
 
+![The progress dashboard: four number cards, the session trace showing a test failing three times before passing, and the items that need attention](docs/images/dashboard-overview.png)
+
 The main focus is **AI / agentic risk**: prompt-injection surfaces, dangerous agent tools, model output flowing into code/SQL/shell, tool poisoning, missing human approval, runaway agents, MCP exposure, and Claude Code's own configuration.
 
 It also **prevents** problems as well as reporting them:
@@ -28,12 +30,11 @@ It also **prevents** problems as well as reporting them:
 
 Requirements: Python 3.11+ on `PATH` as `python` (see [Known limitations](#known-limitations)) and Claude Code.
 
-Install from the repository's marketplace, which carries both plugins. Replace `<owner>/<repo>` with
-the GitHub repository this is published at:
+Install from this repository's marketplace, which carries both plugins:
 
 ```
-/plugin install cyber-plug --marketplace <owner>/<repo>
-/plugin install cyber-plug-companion --marketplace <owner>/<repo>    # optional: status line, side pane, alerts
+/plugin install cyber-plug --marketplace Nikhilthalappalli/cyber-plug
+/plugin install cyber-plug-companion --marketplace Nikhilthalappalli/cyber-plug    # optional: status line, side pane, alerts
 ```
 
 Or run it from a checkout:
@@ -202,6 +203,12 @@ the work is going well, both while it happens and afterwards.
 - **Companion:** an optional separate plugin with a status-line count, the `/progress` side pane, and alerts for new risks.
 - **Review:** `/cyber-plug:observe-review` runs a read-only reviewer agent that records findings labelled "Review". It costs tokens, so it only runs when you start it.
 
+| Needs attention, most serious first | Activity: every test run, files and tools |
+|---|---|
+| ![Needs attention view with risk, warning and note filters](docs/images/dashboard-attention.png) | ![Activity view with the test-run history and files changed most](docs/images/dashboard-activity.png) |
+
+The dashboard has one page per view: Overview, Work, Needs attention, Security, Activity and Log. The sidebar counts open bugs, open threats and items that need attention, and lists the recorded sessions.
+
 ### Settings
 
 Each is on by default. Set the variable to `off` to turn it off.
@@ -344,3 +351,5 @@ The security suite covers:
 ## License
 
 MIT
+
+The progress dashboard's design follows [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), CC BY 4.0.
