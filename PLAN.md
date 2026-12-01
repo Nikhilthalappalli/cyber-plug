@@ -1,6 +1,6 @@
 # Plan: cyber-plug Observe, an observability layer for Claude Code
 
-Status: draft for review · 2026-12-01
+Status: all phases (P0–P7) built · v0.2.0 tagged 2026-12-01
 
 ## 1. Goal
 
@@ -224,7 +224,14 @@ Recording an agent is sensitive data. These rules are not negotiable:
 | **P4 Threat lifecycle** ✅ | incremental scan on Stop, fingerprint diff, merge with full scans | a fixture edit opens a threat, then a fix closes it |
 | **P5 Live** ✅ | analyzer rules, `observe serve` with SSE, insights feed | rules unit-tested; the dashboard updates while a session runs |
 | **P6 Companion and review** ✅ | TS mod (status, pane, toasts), `observer` agent and `observe-review` skill | `claude plugin validate` and `claude plugin test` pass |
-| **P7 Ship** | README, `marketplace.json`, defaults review, first git commit and tag | installs with one `/plugin install` line |
+| **P7 Ship** ✅ | README, `marketplace.json`, defaults review, first git commit and tag | installs with one `/plugin install` line |
+
+### 7.1 As built (P7)
+
+- **Self-scan:** the scan of the plugin's own code found a literal zero-width space in a test (true positive). After fixing it the scan scores 100/100.
+- **Security review:** the `/security-review` skill needs a base branch, so the review was done by hand. It found that a repository could plant `.cyberplug/observe/observe.json` and inject text through the session-start summary. **Fixed:** the state is HMAC-signed with a per-machine key, and unsigned, tampered or other-machine files are set aside as foreign. Also hardened: `..` paths are excluded from rescans, and the companion strips control characters.
+- **Shipping files:** README sections, `.claude-plugin/marketplace.json` listing both plugins, version 0.2.0, and a settings table in which every feature is on by default and has its own `off` switch.
+- **Commit:** first commit and the `v0.2.0` tag. Publishing to GitHub is not done yet. Once there's a repository, fill `<owner>/<repo>` into the README install lines.
 
 ## 8. Skills to use while building
 
