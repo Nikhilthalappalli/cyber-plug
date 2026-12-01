@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cyberplug/
+*.egg-info/
+dist/
+build/
+node_modules/
+companion/.claude-plugin/types/
+companion/tsconfig.json
+.claude-plugin/types/

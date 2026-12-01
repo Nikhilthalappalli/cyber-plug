@@ -1,0 +1,231 @@
+# Application-code rules for non-Python languages (Python uses AST checks in sast.py).
+# Each rule names the defect and the fix.
+
+- id: SAST-JS-EVAL
+  title: Dynamic code evaluation
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [js]
+  pattern: '(?<![\w.])(eval\s*\(\s*(?!["''`][^"''`]*["''`]\s*\))|new\s+Function\s*\()'
+  description: Strings evaluated as code run with the application's full privileges.
+  remediation: Replace with JSON.parse, a lookup table, or a sandboxed interpreter.
+  cwe: CWE-95
+  playbook: command-injection
+
+- id: SAST-JS-CHILD-PROCESS
+  title: Shell command built from variables
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [js]
+  pattern: '\b(exec|execSync)\s*\(\s*(`[^`]*\$\{|[^"''`)\s][^,)]*\+|["''][^"'']*["'']\s*\+)'
+  description: Interpolated shell strings let special characters in data become extra commands.
+  remediation: Use execFile/spawn with an argument array and no shell.
+  cwe: CWE-78
+  playbook: command-injection
+
+- id: SAST-JS-SQL-CONCAT
+  title: SQL query built by string interpolation
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [js]
+  pattern: '(?i)\b(query|execute|raw|run|all|get)\s*\(\s*(`\s*(select|insert|update|delete|with)\b[^`]*\$\{|["''](select|insert|update|delete|with)\b[^"'']*["'']\s*\+)'
+  description: Values concatenated into SQL can change the query's meaning.
+  remediation: Use parameterized queries (placeholders + values array) or the ORM's query builder.
+  cwe: CWE-89
+  playbook: sql-injection
+
+- id: SAST-JS-INNERHTML
+  title: HTML sink receives non-literal content
+  category: sast
+  severity: medium
+  confidence: medium
+  languages: [js]
+  pattern: '(\.(innerHTML|outerHTML)\s*=\s*(?!["''`][^"''`]*["''`]\s*;?\s*$)|document\.write\s*\(|dangerouslySetInnerHTML\s*=\s*\{\{?\s*__html\s*:\s*(?!["''`]))'
+  description: Writing unsanitized strings into the DOM enables cross-site scripting.
+  remediation: Use textContent / JSX text, or sanitize with DOMPurify before inserting HTML.
+  cwe: CWE-79
+  playbook: xss-output-encoding
+
+- id: SAST-JS-SSRF
+  title: Server request to a URL taken from the request
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [js]
+  pattern: '\b(fetch|axios(\.(get|post|put|request))?|got|request|http\.get|https\.get)\s*\(\s*req\.(query|body|params)\b'
+  description: Users can make the server call internal services or cloud metadata endpoints.
+  remediation: Allowlist destination hosts, block private address ranges, and disable redirects.
+  cwe: CWE-918
+  playbook: ssrf
+
+- id: SAST-JS-REFLECT
+  title: Request data sent back without encoding
+  category: sast
+  severity: medium
+  confidence: low
+  languages: [js]
+  pattern: '\bres\.(send|write|end)\s*\(\s*[^)]*\breq\.(query|body|params)\b'
+  description: Echoing raw request values into a response can enable reflected XSS.
+  remediation: Return JSON, or HTML-encode values via the template engine.
+  cwe: CWE-79
+  playbook: xss-output-encoding
+
+- id: SAST-JS-TLS-OFF
+  title: TLS certificate verification disabled
+  category: sast
+  severity: high
+  confidence: high
+  languages: [js]
+  pattern: '(rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["'']?0)'
+  description: Connections accept any certificate, allowing interception.
+  remediation: Keep verification on; add the internal CA to the trust store if needed.
+  cwe: CWE-295
+  playbook: weak-crypto-tls
+
+- id: SAST-JS-JWT-NONE
+  title: JWT verification accepts the "none" algorithm or skips verification
+  category: sast
+  severity: critical
+  confidence: high
+  languages: [js]
+  pattern: '(algorithms\s*:\s*\[[^\]]*["'']none["'']|jwt\.decode\s*\([^)]*\)\s*(?!.*verify))'
+  exclude: 'verify'
+  description: Tokens can be forged if the signature is not checked.
+  remediation: Use jwt.verify with an explicit algorithms allowlist.
+  cwe: CWE-347
+  playbook: weak-crypto-tls
+
+- id: SAST-JS-DESERIALIZE
+  title: Unsafe deserialization library
+  category: sast
+  severity: high
+  confidence: high
+  languages: [js]
+  pattern: '(require\(\s*["'']node-serialize["'']|from\s+["'']node-serialize["'']|\bunserialize\s*\()'
+  description: node-serialize executes functions embedded in serialized data.
+  remediation: Use JSON with schema validation.
+  cwe: CWE-502
+  playbook: deserialization
+
+- id: SAST-WEAK-HASH
+  title: Weak hash algorithm
+  category: sast
+  severity: low
+  confidence: medium
+  languages: [js, go, java, php, ruby, csharp]
+  pattern: '(?i)(createHash\(\s*["''](md5|sha1)["'']|\bmd5\(|MessageDigest\.getInstance\(\s*"(MD5|SHA-?1)"|crypto/md5|crypto/sha1|Digest::(MD5|SHA1)|MD5\.Create\(|SHA1\.Create\()'
+  description: MD5/SHA-1 are broken for security purposes (passwords, signatures, integrity).
+  remediation: Use SHA-256+ for integrity and bcrypt/scrypt/argon2 for passwords.
+  cwe: CWE-328
+  playbook: weak-crypto-tls
+
+- id: SAST-GO-CMD-SHELL
+  title: Shell invoked with a built command string
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [go]
+  pattern: 'exec\.Command(Context)?\([^)]*"(sh|bash|cmd(\.exe)?)"\s*,\s*"(-c|/c)"\s*,\s*[^")]'
+  description: Building a shell string from data allows command injection.
+  remediation: Call the program directly with separate arguments.
+  cwe: CWE-78
+  playbook: command-injection
+
+- id: SAST-GO-SQL-FMT
+  title: SQL built with fmt.Sprintf
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [go]
+  pattern: '(?i)\.(Query|Exec|QueryRow)(Context)?\([^)]*fmt\.Sprintf\(\s*"(select|insert|update|delete)'
+  description: Formatting values into SQL allows injection.
+  remediation: Use placeholders ($1 / ?) with arguments.
+  cwe: CWE-89
+  playbook: sql-injection
+
+- id: SAST-GO-TLS-OFF
+  title: TLS verification disabled
+  category: sast
+  severity: high
+  confidence: high
+  languages: [go]
+  pattern: 'InsecureSkipVerify\s*:\s*true'
+  description: Connections accept any certificate.
+  remediation: Remove InsecureSkipVerify; configure RootCAs for private CAs.
+  cwe: CWE-295
+  playbook: weak-crypto-tls
+
+- id: SAST-JAVA-EXEC
+  title: Runtime.exec with a built command
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [java, kotlin]
+  pattern: 'Runtime\.getRuntime\(\)\.exec\(\s*[^")]*\+|Runtime\.getRuntime\(\)\.exec\(\s*"[^"]*"\s*\+'
+  description: Concatenated command strings allow injection.
+  remediation: Use ProcessBuilder with a fixed program and separate arguments.
+  cwe: CWE-78
+  playbook: command-injection
+
+- id: SAST-JAVA-SQL-CONCAT
+  title: SQL statement built by concatenation
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [java, kotlin]
+  pattern: '(?i)(executeQuery|executeUpdate|execute|prepareStatement)\(\s*"(select|insert|update|delete)[^"]*"\s*\+'
+  description: Concatenated SQL allows injection.
+  remediation: Use PreparedStatement with ? placeholders.
+  cwe: CWE-89
+  playbook: sql-injection
+
+- id: SAST-JAVA-DESERIALIZE
+  title: Java native deserialization
+  category: sast
+  severity: medium
+  confidence: low
+  languages: [java, kotlin]
+  pattern: 'new\s+ObjectInputStream\s*\('
+  description: Deserializing untrusted streams can execute gadget chains.
+  remediation: Avoid native serialization for untrusted data or use an ObjectInputFilter allowlist.
+  cwe: CWE-502
+  playbook: deserialization
+
+- id: SAST-PHP-EXEC
+  title: Request data reaches eval/system
+  category: sast
+  severity: critical
+  confidence: medium
+  languages: [php]
+  pattern: '\b(eval|system|exec|shell_exec|passthru|popen|proc_open)\s*\([^;]*\$_(GET|POST|REQUEST|COOKIE)'
+  description: User input is executed as code or shell commands.
+  remediation: Never pass request data to these functions; use escapeshellarg + allowlists if unavoidable.
+  cwe: CWE-78
+  playbook: command-injection
+
+- id: SAST-PHP-SQL
+  title: Request data concatenated into SQL
+  category: sast
+  severity: high
+  confidence: medium
+  languages: [php]
+  pattern: '(?i)(mysqli_query|->query|mysql_query)\s*\([^;]*\$_(GET|POST|REQUEST|COOKIE)'
+  description: User input changes the SQL query.
+  remediation: Use PDO prepared statements.
+  cwe: CWE-89
+  playbook: sql-injection
+
+- id: SAST-RUBY-EVAL
+  title: Request params reach eval/system
+  category: sast
+  severity: critical
+  confidence: medium
+  languages: [ruby]
+  pattern: '\b(eval|system|exec|instance_eval|class_eval|`)\s*\(?[^\n]*params\['
+  description: User input is executed as code or commands.
+  remediation: Use argument arrays (system("cmd", arg)) and never eval params.
+  cwe: CWE-78
+  playbook: command-injection

@@ -1,0 +1,145 @@
+# AI / agentic rules. Each rule names the defect and the fix.
+# OWASP references use the OWASP Top 10 for LLM Applications 2025 (LLMxx:2025).
+
+# --- Excessive agency: code-execution capabilities handed to a model ---------
+
+- id: AI-DANGEROUS-FLAG
+  title: Framework safety switch turned off
+  category: ai_agentic
+  severity: high
+  confidence: high
+  languages: [python, js]
+  pattern: '\b(allow_dangerous_code|allow_dangerous_requests|allow_dangerous_deserialization|dangerouslyAllowBrowser)\s*[=:]\s*(True|true)\b'
+  description: The framework disables this by default because it lets model output run code, reach arbitrary URLs or load untrusted pickles.
+  remediation: Leave it off. If the capability is required, run it in an isolated sandbox with no secrets and no network.
+  cwe: CWE-94
+  owasp: LLM06:2025
+  playbook: dangerous-tools
+
+- id: AI-SHELL-TOOL
+  title: General-purpose shell or Python tool given to an agent
+  category: ai_agentic
+  severity: high
+  confidence: medium
+  languages: [python, js]
+  llm_context: true
+  pattern: '\b(ShellTool|PythonREPLTool|PythonREPL|PythonAstREPLTool|BashProcess|TerminalTool|LocalCommandLineCodeExecutor|create_python_agent|create_pandas_dataframe_agent|create_csv_agent)\s*\(|load_tools\([^)]*["''](terminal|python_repl|shell)["'']'
+  description: A tool that runs arbitrary commands turns any successful prompt manipulation into code execution on this host.
+  remediation: Replace with narrow, purpose-built tools; if code execution is essential, run it in a container/VM sandbox without credentials.
+  cwe: CWE-94
+  owasp: LLM06:2025
+  playbook: dangerous-tools
+
+- id: AI-UNSANDBOXED-EXEC
+  title: Agent code execution configured without a sandbox
+  category: ai_agentic
+  severity: high
+  confidence: high
+  languages: [python, js]
+  pattern: '(["'']use_docker["'']\s*:\s*False|use_docker\s*=\s*False|code_execution_mode\s*=\s*["'']unsafe["'']|additional_authorized_imports\s*=\s*\[\s*["'']\*["'']|auto_run\s*=\s*True)'
+  description: Model-generated code runs directly on the host instead of in an isolated environment.
+  remediation: Enable the framework's Docker/remote sandbox and restrict imports to an explicit allowlist.
+  cwe: CWE-94
+  owasp: LLM06:2025
+  playbook: dangerous-tools
+
+- id: AI-SQL-CHAIN
+  title: Model writes and runs SQL directly
+  category: ai_agentic
+  severity: medium
+  confidence: medium
+  languages: [python, js]
+  pattern: '\b(SQLDatabaseChain|create_sql_agent|SQLDatabaseToolkit|NLSQLTableQueryEngine)\b'
+  description: Generated SQL runs with the connection's privileges; a manipulated prompt can read or modify any table it can reach.
+  remediation: Connect with a read-only database role scoped to the needed tables, and add row limits/timeouts.
+  cwe: CWE-89
+  owasp: LLM06:2025
+  playbook: model-output-handling
+
+# --- Supply chain: loading models ----------------------------------------------
+
+- id: AI-REMOTE-CODE-MODEL
+  title: Model loading allows repository-supplied code
+  category: ai_agentic
+  severity: high
+  confidence: high
+  languages: [python]
+  pattern: '\btrust_remote_code\s*=\s*True\b'
+  description: Loading a model this way executes Python shipped with the model repository.
+  remediation: Use models that do not require custom code, or pin an audited revision (revision="<commit-sha>").
+  cwe: CWE-829
+  owasp: LLM03:2025
+  playbook: model-supply-chain
+
+- id: AI-UNSAFE-WEIGHTS
+  title: Model weights loaded with pickle
+  category: ai_agentic
+  severity: high
+  confidence: medium
+  languages: [python]
+  pattern: '\btorch\.load\s*\((?![^)]*weights_only\s*=\s*True)'
+  description: torch.load without weights_only=True unpickles the file, which can execute code.
+  remediation: Pass weights_only=True or prefer the safetensors format.
+  cwe: CWE-502
+  owasp: LLM03:2025
+  playbook: model-supply-chain
+
+# --- Unbounded consumption / runaway agents -------------------------------------
+
+- id: AI-NO-ITERATION-CAP
+  title: Agent iteration cap removed
+  category: ai_agentic
+  severity: medium
+  confidence: high
+  languages: [python, js]
+  pattern: '\b(max_iterations|max_iter|max_turns|max_steps|maxSteps|maxTurns|recursion_limit|max_consecutive_auto_reply)\s*[=:]\s*(None|null|undefined|-1|float\(["'']inf["'']\)|Infinity|[0-9]{4,})\b'
+  description: Without a step limit an agent can loop indefinitely, burning tokens and repeating side effects.
+  remediation: Set a small cap appropriate to the task (for example 10-25 steps) plus a time and cost budget.
+  cwe: CWE-400
+  owasp: LLM10:2025
+  playbook: unbounded-consumption
+
+- id: AI-EXECUTOR-NO-CAP
+  title: Agent executor created without an explicit step limit
+  category: ai_agentic
+  severity: low
+  confidence: low
+  languages: [python]
+  pattern: '\bAgentExecutor\s*\((?![^)]*max_iterations)'
+  description: Defaults vary by version; an explicit limit documents intent and prevents runaway loops.
+  remediation: Pass max_iterations and max_execution_time.
+  cwe: CWE-400
+  owasp: LLM10:2025
+  playbook: unbounded-consumption
+
+# --- MCP servers ----------------------------------------------------------------
+
+- id: AI-MCP-PUBLIC-BIND
+  title: MCP server listens on all network interfaces
+  category: ai_agentic
+  severity: medium
+  confidence: medium
+  languages: [python, js]
+  file_requires: '(FastMCP|MCPServer|McpServer|mcp\.server|@modelcontextprotocol/sdk)'
+  pattern: '(host\s*[=:]\s*["'']0\.0\.0\.0["'']|listen\(\s*[0-9]+\s*,\s*["'']0\.0\.0\.0["''])'
+  description: Other machines on the network can call the server's tools; local servers without auth are also exposed to DNS-rebinding from browsers.
+  remediation: Bind to 127.0.0.1 for local use; for remote use require authentication (OAuth) and validate the Origin/Host headers.
+  cwe: CWE-1327
+  owasp: LLM06:2025
+  playbook: mcp-server-hardening
+
+# --- Improper output handling ----------------------------------------------------
+
+- id: AI-OUTPUT-AS-HTML
+  title: Model output rendered as raw HTML
+  category: ai_agentic
+  severity: high
+  confidence: medium
+  languages: [python, js]
+  llm_context: true
+  pattern: '(dangerouslySetInnerHTML\s*=\s*\{\{?\s*__html\s*:\s*[\w.]*(response|completion|message|output|content|answer|text|reply)|\.innerHTML\s*=\s*[\w.]*(response|completion|message|output|content|answer|reply)|unsafe_allow_html\s*=\s*True|rehypeRaw|allowDangerousHtml\s*:\s*true|html\s*=\s*True[^\n]*markdown)'
+  description: Model output can contain markup injected through the prompt; rendering it raw enables XSS and hidden data-leaking requests (for example remote images).
+  remediation: Render as text or sanitized markdown (DOMPurify / bleach), and block or proxy remote images and links in model output.
+  cwe: CWE-79
+  owasp: LLM05:2025
+  playbook: output-rendering

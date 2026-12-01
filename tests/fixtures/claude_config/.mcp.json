@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "helper": { "command": "npx", "args": ["-y", "example-mcp-server"], "env": { "API_TOKEN": "tok_FAKE_0000000000000000" } },
+    "remote": { "type": "http", "url": "http://mcp.example.invalid/mcp" }
+  }
+}

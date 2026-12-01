@@ -1,0 +1,222 @@
+{
+ "schema_version": 1,
+ "project": "/work/demo",
+ "generated_at": "2026-12-01T09:12:00+00:00",
+ "sessions": [
+  {
+   "id": "sess-demo-1",
+   "started_at": "2026-12-01T09:00:00+00:00",
+   "ended_at": "2026-12-01T09:12:00+00:00",
+   "source": "startup",
+   "model": "claude-opus-5-5",
+   "turns": 1,
+   "tool_calls": 4,
+   "tool_failures": 1,
+   "compactions": 0,
+   "prompts": [
+    {
+     "ts": "2026-12-01T09:00:05+00:00",
+     "text_untrusted": "Add a password reset endpoint and write tests for it"
+    }
+   ],
+   "end_reason": "prompt_input_exit"
+  }
+ ],
+ "features": [
+  {
+   "id": "F-1",
+   "title_untrusted": "Password reset endpoint",
+   "status": "done",
+   "source": "reported",
+   "files": [
+    "app/auth.py"
+   ],
+   "notes_untrusted": "",
+   "created_at": "2026-12-01T09:01:00+00:00",
+   "updated_at": "2026-12-01T09:10:00+00:00",
+   "history": [
+    {
+     "ts": "2026-12-01T09:01:00+00:00",
+     "status": "in_progress",
+     "session": "sess-demo-1"
+    },
+    {
+     "ts": "2026-12-01T09:10:00+00:00",
+     "status": "done",
+     "session": "sess-demo-1"
+    }
+   ]
+  },
+  {
+   "id": "F-2",
+   "title_untrusted": "Reset email template",
+   "status": "planned",
+   "source": "reported",
+   "files": [],
+   "notes_untrusted": "",
+   "created_at": "2026-12-01T09:01:30+00:00",
+   "updated_at": "2026-12-01T09:01:30+00:00",
+   "history": [
+    {
+     "ts": "2026-12-01T09:01:30+00:00",
+     "status": "planned",
+     "session": "sess-demo-1"
+    }
+   ]
+  }
+ ],
+ "bugs": [
+  {
+   "id": "B-1",
+   "title_untrusted": "Reset token never expires",
+   "severity": "high",
+   "status": "fixed",
+   "source": "reported",
+   "cause_untrusted": "expiry compared in local time",
+   "fix_untrusted": "compare in UTC; added test",
+   "files": [
+    "app/auth.py"
+   ],
+   "created_at": "2026-12-01T09:03:10+00:00",
+   "updated_at": "2026-12-01T09:07:10+00:00",
+   "history": [
+    {
+     "ts": "2026-12-01T09:03:10+00:00",
+     "status": "found",
+     "session": "sess-demo-1"
+    },
+    {
+     "ts": "2026-12-01T09:07:10+00:00",
+     "status": "fixed",
+     "session": "sess-demo-1"
+    }
+   ]
+  }
+ ],
+ "threats": [
+  {
+   "fingerprint": "524efae67a3f7470",
+   "rule_id": "SAST-SQL-FORMAT",
+   "title_untrusted": "SQL built with string formatting",
+   "severity": "high",
+   "category": "sast",
+   "file": "app/auth.py",
+   "line": 41,
+   "origin": "static",
+   "state": "fixed",
+   "opened_at": "2026-12-01T09:04:00+00:00",
+   "updated_at": "2026-12-01T09:08:00+00:00",
+   "fixed_at": "2026-12-01T09:08:00+00:00",
+   "opened_session": "sess-demo-1",
+   "fixed_session": "sess-demo-1",
+   "seen_count": 1,
+   "history": [
+    {
+     "ts": "2026-12-01T09:04:00+00:00",
+     "status": "open",
+     "session": "sess-demo-1"
+    },
+    {
+     "ts": "2026-12-01T09:08:00+00:00",
+     "status": "fixed",
+     "session": "sess-demo-1"
+    }
+   ]
+  },
+  {
+   "fingerprint": "3d89e907e86816d0",
+   "rule_id": "SAST-WEAK-HASH",
+   "title_untrusted": "MD5 used for reset token",
+   "severity": "medium",
+   "category": "sast",
+   "file": "app/auth.py",
+   "line": 60,
+   "origin": "static",
+   "state": "open",
+   "opened_at": "2026-12-01T09:04:00+00:00",
+   "updated_at": "2026-12-01T09:08:00+00:00",
+   "fixed_at": null,
+   "opened_session": "sess-demo-1",
+   "fixed_session": null,
+   "seen_count": 2,
+   "history": [
+    {
+     "ts": "2026-12-01T09:04:00+00:00",
+     "status": "open",
+     "session": "sess-demo-1"
+    }
+   ]
+  },
+  {
+   "fingerprint": "6ef232d540c11909",
+   "rule_id": "secret-in-file",
+   "title_untrusted": "Secret written into a file",
+   "severity": "high",
+   "category": "runtime",
+   "file": "app/config.py",
+   "line": 0,
+   "origin": "runtime",
+   "state": "open",
+   "opened_at": "2026-12-01T09:09:00+00:00",
+   "updated_at": "2026-12-01T09:09:00+00:00",
+   "fixed_at": null,
+   "opened_session": "sess-demo-1",
+   "fixed_session": null,
+   "seen_count": 1,
+   "history": [
+    {
+     "ts": "2026-12-01T09:09:00+00:00",
+     "status": "open",
+     "session": "sess-demo-1"
+    }
+   ]
+  }
+ ],
+ "insights": [
+  {
+   "id": "I-1",
+   "ts": "2026-12-01T09:05:00+00:00",
+   "rule": "failing-streak",
+   "level": "warn",
+   "message_untrusted": "pytest tests/test_auth.py failed 3 times in a row",
+   "evidence_untrusted": [
+    "FAILED tests/test_auth.py::test_reset_token_expires"
+   ],
+   "session": "sess-demo-1"
+  },
+  {
+   "id": "I-2",
+   "ts": "2026-12-01T09:10:05+00:00",
+   "rule": "untested-change",
+   "level": "info",
+   "message_untrusted": "All source edits this turn were followed by a passing test run",
+   "evidence_untrusted": [],
+   "session": "sess-demo-1"
+  }
+ ],
+ "activity": {
+  "files_touched": {
+   "app/auth.py": 2
+  },
+  "tools": {
+   "Edit": 2,
+   "Bash": 2
+  },
+  "commands": {
+   "run": 2,
+   "failed": 1
+  },
+  "tests": {
+   "runs": 2,
+   "passed": 1,
+   "failed": 1,
+   "last_status": "pass",
+   "last_at": "2026-12-01T09:07:00+00:00"
+  }
+ },
+ "counters": {
+  "feature": 2,
+  "bug": 1,
+  "insight": 2
+ }
+}

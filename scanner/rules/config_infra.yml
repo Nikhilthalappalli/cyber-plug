@@ -1,0 +1,208 @@
+# Config & infrastructure rules. Each rule: the defect, and the fix.
+
+- id: INF-DOCKER-LATEST
+  title: Base image uses a floating tag
+  category: config_infra
+  severity: low
+  confidence: high
+  languages: [dockerfile]
+  pattern: '(?i)^\s*FROM\s+(?!scratch\b)[^\s:@]+(:latest)?(\s+AS\s+\S+)?\s*$'
+  description: The base image has no tag or uses "latest", so builds change silently.
+  remediation: Pin a specific tag, ideally with a digest (image:1.2.3@sha256:...).
+  cwe: CWE-1104
+  playbook: docker-hardening
+
+- id: INF-DOCKER-SECRET-ENV
+  title: Secret passed through ENV/ARG
+  category: config_infra
+  severity: high
+  confidence: medium
+  languages: [dockerfile]
+  pattern: '(?i)^\s*(ENV|ARG)\s+\w*(PASSWORD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY)\w*[\s=]+\S+'
+  description: Values set with ENV/ARG are stored in image layers and visible to anyone with the image.
+  remediation: Use BuildKit secrets (RUN --mount=type=secret) or inject at runtime.
+  cwe: CWE-538
+  playbook: docker-hardening
+
+- id: INF-DOCKER-ADD-URL
+  title: ADD fetches a remote URL
+  category: config_infra
+  severity: medium
+  confidence: high
+  languages: [dockerfile]
+  pattern: '(?i)^\s*ADD\s+https?://'
+  description: Remote ADD downloads unverified content into the image.
+  remediation: Download in a RUN step and verify a checksum, or COPY a vendored file.
+  cwe: CWE-494
+  playbook: docker-hardening
+
+- id: INF-COMPOSE-PRIVILEGED
+  title: Container runs privileged or with the host Docker socket
+  category: config_infra
+  severity: high
+  confidence: high
+  paths: ['*docker-compose*.yml', '*docker-compose*.yaml', '*compose.yml', '*compose.yaml']
+  pattern: '(?i)(privileged:\s*true|/var/run/docker\.sock|network_mode:\s*["'']?host)'
+  description: Privileged mode, the Docker socket or host networking give the container control over the host.
+  remediation: Drop privileged mode, do not mount docker.sock, use bridge networking and least-privilege capabilities.
+  cwe: CWE-250
+  playbook: docker-hardening
+
+- id: INF-GHA-UNPINNED-ACTION
+  title: Third-party GitHub Action not pinned to a commit SHA
+  category: config_infra
+  severity: low
+  confidence: high
+  paths: ['.github/workflows/*']
+  pattern: '^\s*-?\s*uses:\s*(?!actions/|github/|\./|docker://)[\w.-]+/[\w./-]+@(?![0-9a-f]{40}\b)\S+'
+  description: Tags and branches can be moved, so the workflow may run different code tomorrow.
+  remediation: Pin to a full commit SHA and let Dependabot/Renovate update it.
+  cwe: CWE-829
+  playbook: ci-hardening
+
+- id: INF-GHA-EXPR-IN-RUN
+  title: Untrusted event data interpolated into a shell step
+  category: config_infra
+  severity: high
+  confidence: medium
+  paths: ['.github/workflows/*']
+  pattern: '\$\{\{\s*github\.(event\.(issue|pull_request|comment|review|review_comment|discussion|head_commit|commits)[\w.\[\]*]*\.(title|body|message|name|label|ref)|head_ref)\s*\}\}'
+  description: Issue/PR text is user-controlled; expanding it directly into a script lets anyone who opens an issue run commands in CI.
+  remediation: 'Pass the value through an env variable (env: TITLE: ${{ ... }}) and reference "$TITLE" quoted in the script.'
+  cwe: CWE-78
+  playbook: ci-hardening
+
+- id: INF-GHA-WRITE-ALL
+  title: Workflow grants write-all permissions
+  category: config_infra
+  severity: medium
+  confidence: high
+  paths: ['.github/workflows/*']
+  pattern: '^\s*permissions:\s*write-all'
+  description: Every job token can write to the repository, packages and more.
+  remediation: 'Set "permissions: contents: read" at the top and grant writes per job only where needed.'
+  cwe: CWE-250
+  playbook: ci-hardening
+
+- id: INF-GHA-SECRET-ECHO
+  title: Secret printed in a workflow step
+  category: config_infra
+  severity: high
+  confidence: medium
+  paths: ['.github/workflows/*']
+  pattern: '(?i)\b(echo|printf|cat)\b.*\$\{\{\s*secrets\.'
+  description: Printing secrets risks exposing them in logs (masking is best-effort).
+  remediation: Pass secrets via env to the tool that needs them; never echo them.
+  cwe: CWE-532
+  playbook: ci-hardening
+
+- id: INF-CORS-WILDCARD-CREDS
+  title: CORS allows any origin with credentials
+  category: config_infra
+  severity: high
+  confidence: medium
+  languages: [python, js]
+  pattern: '(?i)(origin\s*:\s*(["'']\*["'']|true)[^\n]*credentials\s*:\s*true|credentials\s*:\s*true[^\n]*origin\s*:\s*(["'']\*["'']|true)|supports_credentials\s*=\s*True[^\n]*origins?\s*=\s*["'']\*|allow_origins\s*=\s*\[\s*["'']\*["'']\s*\][^\n]*allow_credentials\s*=\s*True|allow_credentials\s*=\s*True[^\n]*allow_origins\s*=\s*\[\s*["'']\*)'
+  description: Any website can make authenticated requests on behalf of a logged-in user.
+  remediation: List allowed origins explicitly; never combine credentials with a wildcard or reflected origin.
+  cwe: CWE-942
+  playbook: cors-and-headers
+
+- id: INF-CORS-WILDCARD
+  title: CORS allows any origin
+  category: config_infra
+  severity: low
+  confidence: medium
+  languages: [python, js]
+  pattern: '(?i)(Access-Control-Allow-Origin["'']?\s*[,:]\s*["'']\*|allow_origins\s*=\s*\[\s*["'']\*["'']\s*\]|\bcors\(\s*\)|CORS\(\s*app\s*\))'
+  description: A wildcard origin is fine for public read-only APIs but risky for anything user-specific.
+  remediation: Restrict origins to the front-ends that need access.
+  cwe: CWE-942
+  playbook: cors-and-headers
+
+- id: INF-DEBUG-MODE
+  title: Debug mode enabled
+  category: config_infra
+  severity: high
+  confidence: medium
+  languages: [python]
+  pattern: '(\.run\([^)]*debug\s*=\s*True|^\s*DEBUG\s*=\s*True\b)'
+  exclude: '(?i)environ|getenv|settings_dev|local'
+  description: Debug servers expose stack traces and, for Flask/Werkzeug, an interactive console.
+  remediation: Read debug from the environment and default it to off in production.
+  cwe: CWE-489
+  playbook: debug-mode
+
+- id: INF-ALLOWED-HOSTS-ANY
+  title: Django ALLOWED_HOSTS accepts any host
+  category: config_infra
+  severity: medium
+  confidence: high
+  languages: [python]
+  pattern: '^\s*ALLOWED_HOSTS\s*=\s*\[\s*["'']\*["'']\s*\]'
+  description: Any Host header is accepted, enabling host-header poisoning.
+  remediation: List the real hostnames.
+  cwe: CWE-644
+  playbook: debug-mode
+
+- id: INF-COOKIE-INSECURE
+  title: Session cookie without Secure/HttpOnly
+  category: config_infra
+  severity: low
+  confidence: medium
+  languages: [python, js]
+  pattern: '(?i)(httpOnly\s*:\s*false|secure\s*:\s*false|SESSION_COOKIE_SECURE\s*=\s*False|SESSION_COOKIE_HTTPONLY\s*=\s*False)'
+  description: Cookies readable by scripts or sent over plain HTTP are easier to steal.
+  remediation: Set Secure, HttpOnly and SameSite on session cookies.
+  cwe: CWE-614
+  playbook: cors-and-headers
+
+- id: INF-TF-OPEN-ADMIN-PORT
+  title: Admin port open to the internet
+  category: config_infra
+  severity: high
+  confidence: medium
+  languages: [terraform]
+  multiline: true
+  pattern: '(?s)from_port\s*=\s*(22|3389)\b.{0,300}?cidr_blocks\s*=\s*\[[^\]]*"0\.0\.0\.0/0"'
+  description: SSH/RDP reachable from anywhere invites brute force.
+  remediation: Restrict to a VPN/bastion CIDR or use SSM/IAP.
+  cwe: CWE-284
+  playbook: iac-hardening
+
+- id: INF-TF-PUBLIC-BUCKET
+  title: Storage bucket is publicly readable
+  category: config_infra
+  severity: high
+  confidence: high
+  languages: [terraform]
+  pattern: '(?i)acl\s*=\s*"public-read(-write)?"'
+  description: Anyone on the internet can read (or write) the bucket.
+  remediation: Use private ACLs, Block Public Access and signed URLs/CDN for public assets.
+  cwe: CWE-732
+  playbook: iac-hardening
+
+- id: INF-TF-UNENCRYPTED
+  title: Storage encryption disabled
+  category: config_infra
+  severity: medium
+  confidence: high
+  languages: [terraform]
+  pattern: '(?i)\b(encrypted|storage_encrypted)\s*=\s*false'
+  description: Data at rest is stored unencrypted.
+  remediation: Enable encryption (KMS-managed keys where possible).
+  cwe: CWE-311
+  playbook: iac-hardening
+
+- id: INF-K8S-PRIVILEGED
+  title: Kubernetes workload runs privileged or as root
+  category: config_infra
+  severity: high
+  confidence: medium
+  languages: [yaml]
+  file_requires: '^kind:\s*(Pod|Deployment|StatefulSet|DaemonSet|Job|CronJob)'
+  pattern: '(privileged:\s*true|runAsUser:\s*0\b|hostNetwork:\s*true|hostPID:\s*true|allowPrivilegeEscalation:\s*true)'
+  description: The container can escape its isolation or act as root on the node.
+  remediation: Set runAsNonRoot, allowPrivilegeEscalation false, drop capabilities, no host namespaces.
+  cwe: CWE-250
+  playbook: iac-hardening

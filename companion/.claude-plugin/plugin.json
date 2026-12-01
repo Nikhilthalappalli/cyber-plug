@@ -1,0 +1,8 @@
+{
+  "name": "cyber-plug-companion",
+  "version": "0.1.0",
+  "description": "Shows cyber-plug's progress tracking inside Claude Code: a status-line count, a /progress side pane, and alerts for new risks.",
+  "author": { "name": "cyber-plug contributors" },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,830 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Agent progress</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f5f7; --surface: #ffffff; --surface-2: #eef1f4;
+  --ink: #14202b; --ink-2: #55626e; --rule: #dde3e9; --axis: #c2cad2; --ring: rgba(20,32,43,0.10);
+  --accent: #1f5fd1; --accent-wash: rgba(31,95,209,0.08);
+  --good: #0aac23; --good-text: #006c10; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --neutral: #9aa4ae;
+  --on-good: #ffffff; --on-warning: #0b0b0b; --on-serious: #0b0b0b; --on-critical: #ffffff;
+  --serif: Charter, "Bitstream Charter", "Sitka Text", "Iowan Old Style", Cambria, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", SFMono-Regular, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0e1419; --surface: #151d24; --surface-2: #1c262f;
+    --ink: #e5ebf0; --ink-2: #97a4b0; --rule: #26313b; --axis: #3a4652; --ring: rgba(255,255,255,0.10);
+    --accent: #6b9dff; --accent-wash: rgba(107,157,255,0.10); --good-text: #53c556; --neutral: #5d6873;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0e1419; --surface: #151d24; --surface-2: #1c262f;
+  --ink: #e5ebf0; --ink-2: #97a4b0; --rule: #26313b; --axis: #3a4652; --ring: rgba(255,255,255,0.10);
+  --accent: #6b9dff; --accent-wash: rgba(107,157,255,0.10); --good-text: #53c556; --neutral: #5d6873;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 80px; }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 28px; }
+.top h1 { font: 600 17px/1.3 var(--sans); margin: 0; }
+.top .where { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 8px; align-items: center; }
+.btn { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 5px 11px; cursor: pointer; text-decoration: none; }
+.btn:hover { background: var(--surface-2); }
+.live { font-size: 13px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 7px; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.live.off::before { background: var(--neutral); }
+
+/* handover */
+.handover { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 32px; align-items: start;
+  padding: 28px 0 36px; border-bottom: 1px solid var(--rule); margin-bottom: 36px; }
+@media (max-width: 860px) { .handover { grid-template-columns: 1fr; gap: 24px; } }
+.summary { font: 400 clamp(22px, 2.6vw, 30px)/1.34 var(--serif); margin: 0; max-width: 34em; text-wrap: pretty; }
+.summary p { margin: 0 0 0.55em; }
+.summary p:last-child { margin: 0; color: var(--ink-2); font-size: 0.72em; line-height: 1.5; font-family: var(--sans); }
+.ledger { margin: 0; display: grid; gap: 18px; }
+.ledger .row { display: grid; gap: 6px; }
+.ledger dt { font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; gap: 12px; }
+.ledger dt span { font-weight: 400; color: var(--ink-2); }
+.ledger dd { margin: 0; }
+.segbar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-2); }
+.segbar i { display: block; height: 100%; }
+.figs { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+.figs b { color: var(--ink); font-weight: 600; }
+.key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+/* sections */
+section.block { margin: 0 0 44px; }
+section.block > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
+h2 { font: 600 22px/1.25 var(--serif); margin: 0; }
+.lede { color: var(--ink-2); font-size: 14px; margin: 0; }
+.empty { color: var(--ink-2); font-size: 14px; padding: 14px 16px; border: 1px dashed var(--axis); border-radius: 10px; margin: 0; }
+.panel { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; }
+
+/* features board */
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 860px) { .board { grid-template-columns: 1fr; } }
+.lane h3 { font: 600 14px/1.3 var(--sans); margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.lane h3 span { color: var(--ink-2); font-weight: 400; }
+.lane ol { list-style: none; margin: 0; padding: 0; }
+.lane li + li { border-top: 1px solid var(--rule); }
+
+/* rows with expandable detail (features, bugs, threats) */
+details.item { padding: 0; }
+details.item > summary { list-style: none; cursor: pointer; padding: 11px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: baseline; }
+details.item > summary::-webkit-details-marker { display: none; }
+details.item > summary:hover { background: var(--accent-wash); }
+details.item[open] > summary { background: var(--surface-2); }
+.item .id { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 2.6em; }
+.item .title { overflow-wrap: anywhere; }
+.item .when { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.item .sub { grid-column: 2 / 4; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.detail { padding: 4px 14px 14px calc(14px + 2.6em + 10px); font-size: 14px; display: grid; gap: 10px; }
+.detail h4 { font: 600 12px/1.3 var(--sans); color: var(--ink-2); margin: 0 0 2px; }
+.detail p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.files { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+.files li, code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-2); border-radius: 4px; padding: 1px 6px; overflow-wrap: anywhere; }
+.hist { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--ink-2); display: grid; gap: 2px; }
+.hist b { color: var(--ink); font-weight: 600; }
+
+/* status marks: always shape + word */
+.mark { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.mark svg { flex: none; }
+.tag { font-size: 12px; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
+
+/* bugs + threats lists */
+.list { list-style: none; margin: 0; padding: 0; }
+.list > li + li { border-top: 1px solid var(--rule); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+.subhead { font: 600 14px/1.3 var(--sans); margin: 0 0 8px; }
+.subhead span { color: var(--ink-2); font-weight: 400; }
+
+/* charts */
+.chart { padding: 14px 16px 10px; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart .caption { font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+.tablebox { margin-top: 8px; font-size: 13px; }
+.tablebox summary { cursor: pointer; color: var(--ink-2); }
+table.data { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
+table.data th, table.data td { text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid var(--rule); }
+table.data th { font-weight: 600; color: var(--ink-2); }
+
+/* timeline */
+.sessionbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.sessionbar label { font-size: 13px; color: var(--ink-2); }
+select { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 4px 8px; max-width: 100%; }
+.turns { list-style: none; margin: 0; padding: 0; position: relative; }
+.turn { position: relative; padding-left: 26px; }
+.turn::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 2px; background: var(--rule); }
+.turn:first-child::before { top: 18px; }
+.turn:last-child::before { bottom: auto; height: 18px; }
+.turn > details > summary { list-style: none; cursor: pointer; padding: 10px 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+.turn > details > summary::-webkit-details-marker { display: none; }
+.turn > details > summary::before { content: ""; position: absolute; left: 2px; top: 15px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--accent); }
+.turn.quiet > details > summary::before { border-color: var(--axis); }
+.turn .prompt { font: 400 17px/1.4 var(--serif); overflow-wrap: anywhere; }
+.turn .prompt.system { font: 600 14px/1.4 var(--sans); color: var(--ink-2); }
+.turn .counts { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.turn .t { font-size: 12px; color: var(--ink-2); grid-column: 1 / -1; }
+.steps { list-style: none; margin: 0 0 12px; padding: 0; border-left: 0; }
+.step { display: grid; grid-template-columns: 52px 18px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 6px; font-size: 13.5px; }
+.step:hover { background: var(--accent-wash); }
+.step .clock { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.step .what { overflow-wrap: anywhere; }
+.step .what b { font-weight: 600; margin-right: 6px; }
+.step .what code { font-size: 12px; }
+.step .err { display: block; color: var(--ink-2); font-size: 12.5px; margin-top: 2px; white-space: pre-wrap; }
+.step .right { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.step.note .what { color: var(--ink-2); }
+
+/* activity */
+.acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 960px) { .acts { grid-template-columns: 1fr; } }
+.acts .panel { padding: 14px 16px; }
+.strip { display: flex; flex-wrap: wrap; gap: 3px; margin: 10px 0 8px; }
+.strip button { width: 16px; height: 16px; border-radius: 4px; border: 0; padding: 0; cursor: default; display: grid; place-items: center; }
+.strip button svg { display: block; }
+.meters { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 7px; }
+.meters li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; font-size: 13px; }
+.meters .name { overflow-wrap: anywhere; }
+.meters .name.path { font-family: var(--mono); font-size: 12px; }
+.meters .n { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.meters .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-2); }
+.meters .bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.small { font-size: 13px; color: var(--ink-2); margin: 0; }
+
+/* insights */
+.feed { list-style: none; margin: 0; padding: 0; }
+.feed li { display: grid; grid-template-columns: 92px 1fr; gap: 4px 14px; padding: 12px 14px; }
+.feed li + li { border-top: 1px solid var(--rule); }
+.feed .msg { overflow-wrap: anywhere; }
+.feed .ev { grid-column: 2; font-size: 12.5px; color: var(--ink-2); display: grid; gap: 2px; }
+.feed .meta { grid-column: 2; font-size: 12px; color: var(--ink-2); }
+
+#tip { position: fixed; z-index: 10; white-space: pre-line; display: none; pointer-events: none; max-width: 320px; background: var(--ink); color: var(--surface);
+  font-size: 12.5px; padding: 6px 9px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
+.foot { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 12.5px; color: var(--ink-2); }
+@media (forced-colors: active) { .segbar i, .meters .bar i, .strip button { forced-color-adjust: none; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 id="project">Agent progress</h1>
+      <div class="where" id="where"></div>
+    </div>
+    <div class="actions">
+      <span class="live" id="live" role="status" hidden></span>
+      <a class="btn" id="security" hidden>Security report</a>
+      <button class="btn" id="theme" type="button">Switch theme</button>
+    </div>
+  </header>
+
+  <section class="handover" aria-label="Summary">
+    <div class="summary" id="summary"></div>
+    <dl class="ledger" id="ledger"></dl>
+  </section>
+
+  <section class="block" id="features-block">
+    <header><h2>Features</h2><p class="lede" id="features-lede"></p></header>
+    <div id="features"></div>
+  </section>
+
+  <section class="block" id="bugs-block">
+    <header><h2>Bugs</h2><p class="lede" id="bugs-lede"></p></header>
+    <div id="bugs"></div>
+  </section>
+
+  <section class="block" id="threats-block">
+    <header><h2>Security threats</h2><p class="lede" id="threats-lede"></p></header>
+    <div class="panel chart" id="trend"></div>
+    <div class="split" id="threats" style="margin-top:16px"></div>
+  </section>
+
+  <section class="block" id="timeline-block">
+    <header><h2>Timeline</h2><div class="sessionbar" id="sessionbar"></div></header>
+    <div id="timeline"></div>
+  </section>
+
+  <section class="block" id="activity-block">
+    <header><h2>Activity</h2><p class="lede">Across all recorded sessions.</p></header>
+    <div class="acts">
+      <div class="panel" id="tests"></div>
+      <div class="panel" id="tools"></div>
+      <div class="panel" id="files"></div>
+    </div>
+  </section>
+
+  <section class="block" id="insights-block">
+    <header><h2>Insights</h2><p class="lede" id="insights-lede"></p></header>
+    <div id="insights"></div>
+  </section>
+
+  <footer class="foot" id="foot"></footer>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script id="cyberplug-observe" type="application/octet-stream">__CYBERPLUG_OBSERVE_B64__</script>
+<script>
+(function () {
+  "use strict";
+  // Recorded text (prompts, commands, agent-written titles) is inserted with textContent only.
+  var raw = document.getElementById("cyberplug-observe").textContent.trim();
+  var INITIAL = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(raw), function (c) { return c.charCodeAt(0); })));
+  // Set by render() each time data arrives (once for a file, on every update when served live).
+  var DATA, ST, TL, sessions, latest, openFeatures, openBugs, openThreats, trendSeries = [], sessionIds = [];
+
+  // ---------- helpers ----------
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (attrs[k] == null || attrs[k] === false) continue;
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "class") n.className = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function svg(tag, attrs, kids) {
+    var n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    (kids || []).forEach(function (c) { n.appendChild(c); });
+    return n;
+  }
+  function byId(id) { return document.getElementById(id); }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
+  function words(n) { return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] || String(n); }
+  function date(ts) { return ts ? new Date(ts) : null; }
+  function sameDay(a, b) { return a.toDateString() === b.toDateString(); }
+  function clock(ts) { var d = date(ts); return d ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""; }
+  function when(ts) {
+    var d = date(ts); if (!d) return "";
+    var now = new Date();
+    if (sameDay(d, now)) return "today " + clock(ts);
+    return d.toLocaleDateString([], { month: "short", day: "numeric" }) + ", " + clock(ts);
+  }
+  function count(items, key, value) { return items.filter(function (i) { return i[key] === value; }).length; }
+  function inList(v, list) { return list.indexOf(v) >= 0; }
+
+  // Status marks: a shape and a word, never colour alone.
+  var SHAPES = {
+    check: "M3 7.5l2.5 2.5L11 4.5", cross: "M4 4l6 6M10 4l-6 6", dot: null, ring: null,
+    diamond: "M7 1.5L12.5 7 7 12.5 1.5 7z", tri: "M7 2l5.5 9.5h-11z", bar: "M3 7h8", pause: "M5 3.5v7M9 3.5v7"
+  };
+  function icon(shape, color, size) {
+    size = size || 14;
+    var s = svg("svg", { width: size, height: size, viewBox: "0 0 14 14", "aria-hidden": "true" });
+    if (shape === "dot") s.appendChild(svg("circle", { cx: 7, cy: 7, r: 4.5, fill: color }));
+    else if (shape === "ring") s.appendChild(svg("circle", { cx: 7, cy: 7, r: 4.2, fill: "none", stroke: color, "stroke-width": 2 }));
+    else if (shape === "diamond" || shape === "tri") s.appendChild(svg("path", { d: SHAPES[shape], fill: color }));
+    else s.appendChild(svg("path", { d: SHAPES[shape], fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    return s;
+  }
+  function mark(shape, color, label) { return el("span", { "class": "mark" }, [icon(shape, color), label]); }
+
+  var SEV = {
+    critical: ["diamond", "var(--critical)", "Critical"], high: ["tri", "var(--serious)", "High"],
+    medium: ["dot", "var(--warning)", "Medium"], low: ["ring", "var(--neutral)", "Low"], info: ["ring", "var(--neutral)", "Info"]
+  };
+  function sevMark(s) { var m = SEV[s] || SEV.info; return mark(m[0], m[1], m[2]); }
+  var SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+
+  var FEATURE = {
+    in_progress: ["dot", "var(--accent)", "In progress"], planned: ["ring", "var(--neutral)", "Planned"],
+    blocked: ["pause", "var(--serious)", "Blocked"], done: ["check", "var(--good)", "Done"], dropped: ["bar", "var(--neutral)", "Dropped"]
+  };
+  var BUG = {
+    found: ["dot", "var(--serious)", "Open"], fixing: ["dot", "var(--accent)", "Fixing"],
+    fixed: ["check", "var(--good)", "Fixed"], wontfix: ["bar", "var(--neutral)", "Won't fix"]
+  };
+  var THREAT = {
+    open: ["dot", "var(--critical)", "Open"], fixed: ["check", "var(--good)", "Fixed"],
+    accepted: ["bar", "var(--neutral)", "Accepted"], blocked: ["pause", "var(--accent)", "Blocked by guard"]
+  };
+  var LEVEL = { risk: ["diamond", "var(--critical)", "Risk"], warn: ["tri", "var(--serious)", "Warning"], info: ["ring", "var(--neutral)", "Note"] };
+  function statusMark(table, key) { var m = table[key] || ["ring", "var(--neutral)", key]; return mark(m[0], m[1], m[2]); }
+
+  // Tooltip
+  var tip = byId("tip");
+  function showTip(e, text) { tip.textContent = text; tip.style.display = "block"; moveTip(e); }
+  function moveTip(e) {
+    var x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
+    var y = e.clientY + 16; if (y + tip.offsetHeight > window.innerHeight - 8) y = e.clientY - tip.offsetHeight - 10;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+  function tipOn(node, text) {
+    node.addEventListener("mouseenter", function (e) { showTip(e, text); });
+    node.addEventListener("mousemove", moveTip);
+    node.addEventListener("mouseleave", hideTip);
+    node.addEventListener("focus", function () { var r = node.getBoundingClientRect(); showTip({ clientX: r.left, clientY: r.bottom }, text); });
+    node.addEventListener("blur", hideTip);
+  }
+
+  // Theme toggle (remembered when storage is available).
+  var rootEl = document.documentElement;
+  try { var saved = localStorage.getItem("cyberplug-theme"); if (saved) rootEl.setAttribute("data-theme", saved); } catch (e) {}
+  byId("theme").addEventListener("click", function () {
+    var cur = rootEl.getAttribute("data-theme");
+    var dark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    var next = dark ? "light" : "dark";
+    rootEl.setAttribute("data-theme", next);
+    try { localStorage.setItem("cyberplug-theme", next); } catch (e) {}
+    drawTrend();
+  });
+
+  // ---------- header ----------
+  function header() {
+    var projectName = (ST.project || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Project";
+    byId("project").textContent = projectName;
+    document.title = projectName + " | agent progress";
+    byId("where").textContent = ST.project + ", updated " + when(DATA.rendered_at);
+    var sec = byId("security");
+    if (DATA.security_report) { sec.href = DATA.security_report + (DATA.live ? location.search : ""); sec.hidden = false; }
+    else sec.hidden = true;
+  }
+  byId("foot").textContent = "Recorded by cyber-plug observe from Claude Code hooks and the agent's own log entries. " +
+    "Titles, notes, prompts and commands are shown as recorded and may quote repository content.";
+
+  // ---------- summary (the handover) ----------
+  function derive() {
+    sessions = ST.sessions || [];
+    latest = sessions[sessions.length - 1] || null;
+    openFeatures = ST.features.filter(function (f) { return inList(f.status, ["in_progress", "planned", "blocked"]); });
+    openBugs = ST.bugs.filter(function (b) { return inList(b.status, ["found", "fixing"]); });
+    openThreats = ST.threats.filter(function (t) { return t.state === "open"; });
+    sessionIds = sessions.map(function (s) { return s.id; }).filter(function (id) { return TL[id]; });
+    trendSeries = computeTrend();
+  }
+  function changedIn(items, statuses, sid) {
+    return items.filter(function (i) {
+      return (i.history || []).some(function (h) { return h.session === sid && inList(h.status, statuses); }) && inList(i.status, statuses);
+    });
+  }
+  function summary() {
+    var box = byId("summary");
+    if (!latest && !ST.features.length && !ST.bugs.length) {
+      box.appendChild(el("p", { text: "Nothing recorded yet." }));
+      box.appendChild(el("p", { text: "Start a Claude Code session in this project with the cyber-plug plugin enabled. Tool activity is recorded automatically, and features and bugs appear as Claude logs them." }));
+      return;
+    }
+    var first = "";
+    if (latest) {
+      var done = changedIn(ST.features, ["done"], latest.id).length;
+      var fixed = changedIn(ST.bugs, ["fixed"], latest.id).length;
+      var found = ST.bugs.filter(function (b) { return b.history.length && b.history[0].session === latest.id; }).length;
+      var parts = [];
+      if (done) parts.push("finished " + words(done) + (done === 1 ? " feature" : " features"));
+      if (fixed) parts.push("fixed " + words(fixed) + (fixed === 1 ? " bug" : " bugs"));
+      if (found > fixed) parts.push("found " + words(found - fixed) + " new " + (found - fixed === 1 ? "bug" : "bugs"));
+      var lead = latest.ended_at ? "In the last session" : "In the session running now";
+      if (parts.length) {
+        var last = parts.pop();
+        first = lead + ", Claude " + (parts.length ? parts.join(", ") + " and " + last : last) + ".";
+      } else {
+        first = lead + ", Claude made " + plural(latest.tool_calls, "tool call") + " but didn't finish a feature or fix a bug.";
+      }
+    }
+    var open = [];
+    var inProg = count(openFeatures, "status", "in_progress"), blocked = count(openFeatures, "status", "blocked");
+    if (inProg) open.push(words(inProg) + (inProg === 1 ? " feature" : " features") + " in progress");
+    if (blocked) open.push(words(blocked) + " blocked");
+    if (openBugs.length) open.push(words(openBugs.length) + " open " + (openBugs.length === 1 ? "bug" : "bugs"));
+    if (openThreats.length) open.push(words(openThreats.length) + " security " + (openThreats.length === 1 ? "threat" : "threats"));
+    var second = open.length ? "Still open: " + (open.length > 1 ? open.slice(0, -1).join(", ") + " and " + open[open.length - 1] : open[0]) + "."
+                             : "Nothing is left open.";
+    var tests = ST.activity.tests;
+    var meta = [];
+    if (latest) meta.push("Last session started " + when(latest.started_at) + (latest.ended_at ? " and ended " + when(latest.ended_at) : "") +
+      ", with " + plural(latest.turns, "prompt") + " and " + plural(latest.tool_calls, "tool call") +
+      (latest.tool_failures ? " (" + latest.tool_failures + " failed)" : "") + ".");
+    if (tests.last_status) meta.push("The last test run " + (tests.last_status === "pass" ? "passed" : "failed") + " " + when(tests.last_at) + ".");
+    box.appendChild(el("p", { text: first ? first + " " + second : second }));
+    if (meta.length) box.appendChild(el("p", { text: meta.join(" ") }));
+  }
+
+  // Ledger: thin segmented bar per kind, figures beside it carry the words.
+  function ledger() {
+    var dl = byId("ledger");
+    function row(name, total, segs) {
+      var bar = el("div", { "class": "segbar", role: "img", "aria-label": segs.map(function (s) { return s[1] + " " + s[0]; }).join(", ") });
+      var figs = el("div", { "class": "figs" });
+      segs.forEach(function (s) {
+        if (!s[1]) return;
+        bar.appendChild(el("i", { style: "flex:" + s[1] + ";background:" + s[2] }));
+        figs.appendChild(el("span", null, [el("span", { "class": "key", style: "background:" + s[2] }), el("b", { text: String(s[1]) }), " " + s[0]]));
+      });
+      if (!total) figs.appendChild(el("span", { text: "none yet" }));
+      dl.appendChild(el("div", { "class": "row" }, [el("dt", null, [name, el("span", { text: String(total) })]), el("dd", null, [bar, figs])]));
+    }
+    var F = ST.features, B = ST.bugs, T = ST.threats;
+    row("Features", F.length, [["done", count(F, "status", "done"), "var(--good)"], ["in progress", count(F, "status", "in_progress"), "var(--accent)"],
+      ["blocked", count(F, "status", "blocked"), "var(--serious)"], ["planned", count(F, "status", "planned"), "var(--neutral)"]]);
+    row("Bugs", B.length, [["fixed", count(B, "status", "fixed"), "var(--good)"], ["open", count(B, "status", "found") + count(B, "status", "fixing"), "var(--serious)"],
+      ["won't fix", count(B, "status", "wontfix"), "var(--neutral)"]]);
+    row("Security threats", T.length, [["fixed", count(T, "state", "fixed"), "var(--good)"], ["open", count(T, "state", "open"), "var(--critical)"],
+      ["blocked by guard", count(T, "state", "blocked"), "var(--accent)"], ["accepted", count(T, "state", "accepted"), "var(--neutral)"]]);
+    var t = ST.activity.tests;
+    row("Test runs", t.runs, [["passed", t.passed, "var(--good)"], ["failed", t.failed, "var(--critical)"]]);
+  }
+
+  // ---------- expandable rows ----------
+  function history(item, table) {
+    return el("ul", { "class": "hist" }, item.history.slice().reverse().map(function (h) {
+      var label = (table[h.status] || [null, null, h.status])[2];
+      return el("li", null, [el("b", { text: label }), " " + when(h.ts) + (h.note_untrusted ? ", " + h.note_untrusted : "")]);
+    }));
+  }
+  function filesList(files) { return el("ul", { "class": "files" }, files.map(function (f) { return el("li", { text: f }); })); }
+  function block(title, body) { return body ? el("div", null, [el("h4", { text: title }), body]) : null; }
+  function para(text) { return text ? el("p", { text: text }) : null; }
+
+  // ---------- features ----------
+  function features() {
+    var host = byId("features");
+    var F = ST.features;
+    byId("features-lede").textContent = F.length ? plural(F.length, "feature") + " logged by Claude." : "";
+    if (!F.length) { host.appendChild(el("p", { "class": "empty", text: "No features logged yet. Claude records a feature when it starts or finishes one." })); return; }
+    var lanes = [["Working on", ["in_progress", "blocked"]], ["Planned", ["planned"]], ["Done", ["done", "dropped"]]];
+    var board = el("div", { "class": "board" });
+    lanes.forEach(function (lane) {
+      var items = F.filter(function (f) { return inList(f.status, lane[1]); })
+        .sort(function (a, b) { return b.updated_at < a.updated_at ? -1 : 1; });
+      var list = el("ol");
+      items.forEach(function (f) {
+        list.appendChild(el("li", null, [el("details", { "class": "item", "data-key": "f:" + f.id }, [
+          el("summary", null, [
+            el("span", { "class": "id", text: f.id }), el("span", { "class": "title", text: f.title_untrusted }),
+            el("span", { "class": "when", text: when(f.updated_at) }),
+            el("span", { "class": "sub" }, [statusMark(FEATURE, f.status), f.files.length ? plural(f.files.length, "file") : null,
+              f.source === "inferred" ? el("span", { "class": "tag", text: "inferred" }) : null])
+          ]),
+          el("div", { "class": "detail" }, [block("Notes", para(f.notes_untrusted)), block("Files", f.files.length ? filesList(f.files) : null),
+            block("History", history(f, FEATURE))])
+        ])]));
+      });
+      if (!items.length) list.appendChild(el("li", null, [el("p", { "class": "small", style: "padding:10px 14px", text: "Nothing here." })]));
+      board.appendChild(el("div", { "class": "lane" }, [el("h3", null, [lane[0], el("span", { text: String(items.length) })]), el("div", { "class": "panel" }, [list])]));
+    });
+    host.appendChild(board);
+  }
+
+  // ---------- bugs ----------
+  function bugRow(b) {
+    return el("li", null, [el("details", { "class": "item", "data-key": "b:" + b.id }, [
+      el("summary", null, [
+        el("span", { "class": "id", text: b.id }), el("span", { "class": "title", text: b.title_untrusted }),
+        el("span", { "class": "when", text: when(b.updated_at) }),
+        el("span", { "class": "sub" }, [sevMark(b.severity), statusMark(BUG, b.status),
+          b.source === "inferred" ? el("span", { "class": "tag", text: "from a test regression" }) : null])
+      ]),
+      el("div", { "class": "detail" }, [block("Cause", para(b.cause_untrusted)), block("Fix", para(b.fix_untrusted)),
+        block("Files", b.files.length ? filesList(b.files) : null), block("History", history(b, BUG))])
+    ])]);
+  }
+  function bugs() {
+    var host = byId("bugs");
+    var B = ST.bugs;
+    if (!B.length) { host.appendChild(el("p", { "class": "empty", text: "No bugs logged. Claude records bugs it finds, and a test that passed before and then fails shows up here on its own." })); return; }
+    var open = B.filter(function (b) { return inList(b.status, ["found", "fixing"]); })
+      .sort(function (a, b) { return (SEV_ORDER[a.severity] - SEV_ORDER[b.severity]) || (a.updated_at < b.updated_at ? 1 : -1); });
+    var closed = B.filter(function (b) { return !inList(b.status, ["found", "fixing"]); })
+      .sort(function (a, b) { return a.updated_at < b.updated_at ? 1 : -1; });
+    byId("bugs-lede").textContent = plural(open.length, "open bug") + ", " + count(B, "status", "fixed") + " fixed.";
+    var split = el("div", { "class": "split" });
+    [["Open", open, "No open bugs."], ["Fixed or closed", closed, "None closed yet."]].forEach(function (col) {
+      var list = el("ol", { "class": "list" }, col[1].map(bugRow));
+      split.appendChild(el("div", null, [el("h3", { "class": "subhead" }, [col[0] + " ", el("span", { text: String(col[1].length) })]),
+        col[1].length ? el("div", { "class": "panel" }, [list]) : el("p", { "class": "empty", text: col[2] })]));
+    });
+    host.appendChild(split);
+  }
+
+  // ---------- threats ----------
+  function threatRow(t) {
+    var loc = t.line ? t.file + ":" + t.line : t.file;
+    return el("li", null, [el("details", { "class": "item", "data-key": "t:" + t.fingerprint }, [
+      el("summary", null, [
+        sevMark(t.severity), el("span", { "class": "title", text: t.title_untrusted }),
+        el("span", { "class": "when", text: when(t.state === "fixed" ? t.fixed_at : t.updated_at) }),
+        el("span", { "class": "sub" }, [statusMark(THREAT, t.state), el("code", { text: loc || "(project)" }),
+          el("span", { text: t.rule_id }), t.origin === "runtime" ? el("span", { "class": "tag", text: "agent action" }) : null,
+          t.seen_count > 1 ? el("span", { text: "seen " + t.seen_count + " times" }) : null])
+      ]),
+      el("div", { "class": "detail" }, [block("History", history(t, THREAT))])
+    ])]);
+  }
+  function threats() {
+    var host = byId("threats");
+    var T = ST.threats;
+    var open = T.filter(function (t) { return t.state === "open"; }).sort(function (a, b) { return SEV_ORDER[a.severity] - SEV_ORDER[b.severity]; });
+    var rest = T.filter(function (t) { return t.state !== "open"; }).sort(function (a, b) { return a.updated_at < b.updated_at ? 1 : -1; });
+    byId("threats-lede").textContent = T.length ? plural(open.length, "open threat") + ", " + count(T, "state", "fixed") + " fixed, " +
+      count(T, "state", "blocked") + " blocked by the guard." : "";
+    if (!T.length) {
+      host.className = "";
+      host.appendChild(el("p", { "class": "empty", text: "No threats recorded. Run /cyber-plug:security-scan for a full scan. Risky agent actions the guard stops are recorded here too." }));
+      return;
+    }
+    [["Open", open, "No open threats."], ["Fixed, blocked or accepted", rest, "Nothing closed yet."]].forEach(function (col) {
+      host.appendChild(el("div", null, [el("h3", { "class": "subhead" }, [col[0] + " ", el("span", { text: String(col[1].length) })]),
+        col[1].length ? el("div", { "class": "panel" }, [el("ol", { "class": "list" }, col[1].map(threatRow))]) : el("p", { "class": "empty", text: col[2] })]));
+    });
+  }
+
+  // Open threats over time: a single-series step line, with a table view.
+  function computeTrend() {
+    var changes = [];
+    ST.threats.forEach(function (t) {
+      var isOpen = false;
+      t.history.forEach(function (h) {
+        var nowOpen = h.status === "open" || h.status === "reopened";
+        if (nowOpen !== isOpen) { changes.push({ ts: h.ts, d: nowOpen ? 1 : -1 }); isOpen = nowOpen; }
+      });
+    });
+    changes.sort(function (a, b) { return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0; });
+    var pts = [], n = 0;
+    changes.forEach(function (c) {
+      n += c.d;
+      if (pts.length && pts[pts.length - 1].ts === c.ts) pts[pts.length - 1].v = n; else pts.push({ ts: c.ts, v: n });
+    });
+    if (pts.length) pts.push({ ts: DATA.rendered_at > pts[pts.length - 1].ts ? DATA.rendered_at : pts[pts.length - 1].ts, v: n, now: true });
+    return pts;
+  }
+
+  function drawTrend() {
+    var host = byId("trend");
+    host.textContent = "";
+    var pts = trendSeries;
+    host.appendChild(el("p", { "class": "caption", text: "Open threats over time" }));
+    if (pts.length < 2) { host.appendChild(el("p", { "class": "small", text: "A trend appears once threats have been opened or fixed at least once." })); return; }
+    var W = Math.max(280, host.clientWidth - 32), H = 150, L = 28, R = 12, T = 10, B = 24;
+    var t0 = Date.parse(pts[0].ts), t1 = Date.parse(pts[pts.length - 1].ts); if (t1 === t0) t1 = t0 + 60000;
+    var vmax = Math.max(1, Math.max.apply(null, pts.map(function (p) { return p.v; })));
+    function x(ts) { return L + (Date.parse(ts) - t0) / (t1 - t0) * (W - L - R); }
+    function y(v) { return T + (1 - v / vmax) * (H - T - B); }
+    var s = svg("svg", { viewBox: "0 0 " + W + " " + H, height: H, role: "img", "aria-label": "Open threats over time, from " + pts[0].v + " to " + pts[pts.length - 1].v });
+    var step = vmax <= 4 ? 1 : Math.ceil(vmax / 4);
+    for (var v = 0; v <= vmax; v += step) {
+      s.appendChild(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--axis)" : "var(--rule)", "stroke-width": 1 }));
+      var lab = svg("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--ink-2)" }); lab.textContent = String(v); s.appendChild(lab);
+    }
+    [[pts[0].ts, "start"], [pts[pts.length - 1].ts, "end"]].forEach(function (a) {
+      var tx = svg("text", { x: x(a[0]), y: H - 6, "text-anchor": a[1], "font-size": 11, fill: "var(--ink-2)" }); tx.textContent = when(a[0]); s.appendChild(tx);
+    });
+    var d = "M" + x(pts[0].ts) + " " + y(pts[0].v);
+    for (var i = 1; i < pts.length; i++) d += " H" + x(pts[i].ts) + " V" + y(pts[i].v);
+    s.appendChild(svg("path", { d: d, fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round" }));
+    var last = pts[pts.length - 1];
+    s.appendChild(svg("circle", { cx: x(last.ts), cy: y(last.v), r: 4, fill: "var(--accent)", stroke: "var(--surface)", "stroke-width": 2 }));
+    var cross = svg("line", { y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+    var dot = svg("circle", { r: 4, fill: "var(--accent)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" });
+    s.appendChild(cross); s.appendChild(dot);
+    var hit = svg("rect", { x: L, y: 0, width: W - L - R, height: H - B, fill: "transparent" });
+    hit.addEventListener("mousemove", function (e) {
+      var r = s.getBoundingClientRect(), px = (e.clientX - r.left) * (W / r.width);
+      var best = pts[0];
+      pts.forEach(function (p) { if (x(p.ts) <= px) best = p; });
+      cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+      dot.setAttribute("cx", px); dot.setAttribute("cy", y(best.v)); dot.setAttribute("visibility", "visible");
+      showTip(e, (best.now ? "Now" : when(best.ts)) + ": " + plural(best.v, "open threat"));
+    });
+    hit.addEventListener("mouseleave", function () { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); hideTip(); });
+    s.appendChild(hit);
+    host.appendChild(s);
+    var table = el("table", { "class": "data" }, [el("thead", null, [el("tr", null, [el("th", { text: "Time" }), el("th", { text: "Open threats" })])]),
+      el("tbody", null, pts.map(function (p) { return el("tr", null, [el("td", { text: p.now ? "Now" : when(p.ts) }), el("td", { text: String(p.v) })]); }))]);
+    host.appendChild(el("details", { "class": "tablebox" }, [el("summary", { text: "Show as table" }), table]));
+  }
+  var resizeTimer;
+  window.addEventListener("resize", function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawTrend, 120); });
+
+  // ---------- timeline ----------
+  function turnsOf(events) {
+    var turns = [], cur = { prompt: null, ts: events.length ? events[0].ts : null, steps: [] };
+    events.forEach(function (e) {
+      if (e.event === "prompt") { if (cur.prompt || cur.steps.length) turns.push(cur); cur = { prompt: e.detail_untrusted || "", ts: e.ts, steps: [] }; }
+      else cur.steps.push(e);
+    });
+    if (cur.prompt || cur.steps.length) turns.push(cur);
+    // A lead-in with no tool calls (just "session started") belongs at the top of the first prompt's turn.
+    if (turns.length > 1 && turns[0].prompt == null && !turns[0].steps.some(function (e) { return e.event === "tool" || e.event === "guard"; })) {
+      turns[1].steps = turns[0].steps.concat(turns[1].steps);
+      turns.shift();
+    }
+    return turns;
+  }
+  // "mcp__plugin_cyber-plug_scanner__log_bug" -> ["log_bug", "cyber-plug scanner"]
+  function toolLabel(name) {
+    var m = /^mcp__(?:plugin_)?(.+?)__(.+)$/.exec(name || "");
+    if (!m) return [name, null];
+    return [m[2], m[1].replace(/_/g, " ")];
+  }
+  function stepRow(e) {
+    var right = el("span", { "class": "right" });
+    var glyph, what = el("span", { "class": "what" }), cls = "step";
+    if (e.event === "tool") {
+      glyph = e.ok ? icon("check", "var(--good)") : icon("cross", "var(--critical)");
+      var tl = toolLabel(e.tool);
+      what.appendChild(el("b", { text: tl[0] }));
+      if (tl[1]) what.appendChild(el("span", { "class": "tag", text: tl[1] }));
+      if (e.target_untrusted) what.appendChild(el("code", { text: e.target_untrusted }));
+      if (!e.ok && e.detail_untrusted) what.appendChild(el("span", { "class": "err", text: e.detail_untrusted }));
+      if (e.test) right.appendChild(mark(e.test === "pass" ? "check" : "cross", e.test === "pass" ? "var(--good)" : "var(--critical)", e.test === "pass" ? "Tests passed" : "Tests failed"));
+      if (e.agent) right.appendChild(el("span", { "class": "tag", text: e.agent }));
+      if (e.duration_ms != null) right.appendChild(el("span", { text: e.duration_ms >= 1000 ? (e.duration_ms / 1000).toFixed(1) + " s" : e.duration_ms + " ms" }));
+    } else if (e.event === "guard") {
+      glyph = icon("pause", e.decision === "deny" ? "var(--critical)" : "var(--serious)");
+      what.appendChild(el("b", { text: e.decision === "deny" ? "Guard blocked" : "Guard asked first" }));
+      what.appendChild(document.createTextNode((e.detail_untrusted || "") + " "));
+      if (e.target_untrusted) what.appendChild(el("code", { text: e.target_untrusted }));
+    } else if (e.event === "scan") {
+      glyph = e.opened ? icon("diamond", "var(--critical)") : icon("check", "var(--good)");
+      what.appendChild(el("b", { text: "Security check" }));
+      what.appendChild(document.createTextNode(e.detail_untrusted || ""));
+      if (e.opened) right.appendChild(mark("diamond", "var(--critical)", plural(e.opened, "new threat")));
+      if (e.fixed) right.appendChild(mark("check", "var(--good)", e.fixed + " fixed"));
+    } else {
+      cls += " note"; glyph = icon("ring", "var(--neutral)");
+      var label = {
+        session_start: "Session started", session_end: "Session ended", turn_end: "Claude finished the turn",
+        compact: "Context compacted", subagent_start: "Subagent started", subagent_stop: "Subagent finished"
+      }[e.event] || e.event;
+      what.appendChild(el("b", { text: label }));
+      var extra = e.event === "subagent_start" || e.event === "subagent_stop" ? e.agent : null;
+      if (extra) what.appendChild(el("span", { "class": "tag", text: extra }));
+      if (e.event === "turn_end" && e.detail_untrusted) what.appendChild(el("span", { "class": "err", text: e.detail_untrusted }));
+    }
+    return el("li", { "class": cls }, [el("span", { "class": "clock", text: clock(e.ts) }), glyph, what, right]);
+  }
+  function drawTimeline(sid) {
+    var host = byId("timeline");
+    host.textContent = "";
+    var events = TL[sid] || [];
+    if (!events.length) { host.appendChild(el("p", { "class": "empty", text: "No timeline recorded for this session." })); return; }
+    if (DATA.timeline_truncated && DATA.timeline_truncated[sid]) host.appendChild(el("p", { "class": "small", style: "margin-bottom:10px", text: "Showing the most recent events of a long session." }));
+    var turns = turnsOf(events);
+    var list = el("ol", { "class": "turns" });
+    turns.forEach(function (t, i) {
+      var tools = t.steps.filter(function (e) { return e.event === "tool"; });
+      var failed = tools.filter(function (e) { return !e.ok; }).length;
+      var counts = plural(tools.length, "tool call") + (failed ? ", " + failed + " failed" : "");
+      var head = el("summary", null, [
+        el("span", { "class": "prompt" + (t.prompt == null ? " system" : ""), text: t.prompt == null ? "Before the first prompt" : t.prompt }),
+        el("span", { "class": "counts", text: counts }),
+        el("span", { "class": "t", text: when(t.ts) })
+      ]);
+      var det = el("details", { "data-key": "turn:" + t.ts, open: i === turns.length - 1 ? "" : null }, [head, el("ol", { "class": "steps" }, t.steps.map(stepRow))]);
+      list.appendChild(el("li", { "class": "turn" + (t.prompt == null ? " quiet" : "") }, [det]));
+    });
+    host.appendChild(list);
+  }
+  function timeline(keep) {
+    var bar = byId("sessionbar");
+    if (!sessionIds.length) { byId("timeline").appendChild(el("p", { "class": "empty", text: "No sessions recorded yet." })); return; }
+    var chosen = keep && sessionIds.indexOf(keep) >= 0 ? keep : sessionIds[sessionIds.length - 1];
+    var byIdMap = {}; sessions.forEach(function (s) { byIdMap[s.id] = s; });
+    var pick = el("select", { id: "session-pick" }, sessionIds.slice().reverse().map(function (id) {
+      var s = byIdMap[id];
+      return el("option", { value: id, text: when(s.started_at) + ", " + plural(s.turns, "prompt") + (s.ended_at ? "" : " (running)") });
+    }));
+    pick.value = chosen;
+    pick.addEventListener("change", function () { drawTimeline(pick.value); });
+    bar.appendChild(el("label", { "for": "session-pick", text: "Session" }));
+    bar.appendChild(pick);
+    drawTimeline(chosen);
+  }
+
+  // ---------- activity ----------
+  function tests() {
+    var host = byId("tests");
+    var runs = [];
+    sessionIds.forEach(function (id) { TL[id].forEach(function (e) { if (e.test) runs.push(e); }); });
+    runs.sort(function (a, b) { return a.ts < b.ts ? -1 : 1; });
+    var t = ST.activity.tests;
+    host.appendChild(el("h3", { "class": "subhead", text: "Test runs" }));
+    if (!t.runs) { host.appendChild(el("p", { "class": "small", text: "No test runs seen yet. Runs of pytest, npm test, go test, cargo test and similar commands appear here." })); return; }
+    host.appendChild(el("p", { "class": "small", text: plural(t.runs, "run") + ": " + t.passed + " passed, " + t.failed + " failed." }));
+    if (runs.length) {
+      var strip = el("div", { "class": "strip", role: "list", "aria-label": "Test runs, oldest first" });
+      runs.forEach(function (r) {
+        var ok = r.test === "pass";
+        var b = el("button", { type: "button", role: "listitem", style: "background:" + (ok ? "var(--good)" : "var(--critical)"),
+          "aria-label": (ok ? "Passed " : "Failed ") + when(r.ts) + ": " + (r.target_untrusted || "") }, [icon(ok ? "check" : "cross", "#fff", 12)]);
+        tipOn(b, (ok ? "Passed, " : "Failed, ") + when(r.ts) + "\n" + (r.target_untrusted || ""));
+        strip.appendChild(b);
+      });
+      host.appendChild(strip);
+      host.appendChild(el("p", { "class": "small", text: "Oldest on the left, from the last " + plural(sessionIds.length, "session") + "." }));
+    }
+  }
+
+  function meterList(host, title, entries, isPath, emptyText) {
+    host.appendChild(el("h3", { "class": "subhead", text: title }));
+    if (!entries.length) { host.appendChild(el("p", { "class": "small", text: emptyText })); return; }
+    var max = entries[0][1];
+    var shown = entries.slice(0, 12);
+    host.appendChild(el("ul", { "class": "meters" }, shown.map(function (kv) {
+      return el("li", null, [el("span", { "class": "name" + (isPath ? " path" : ""), text: kv[0] }), el("span", { "class": "n", text: String(kv[1]) }),
+        el("span", { "class": "bar" }, [el("i", { style: "width:" + Math.max(2, kv[1] / max * 100) + "%" })])]);
+    })));
+    if (entries.length > shown.length) host.appendChild(el("p", { "class": "small", style: "margin-top:8px", text: "and " + (entries.length - shown.length) + " more" }));
+  }
+  function ranked(obj) { return Object.keys(obj).map(function (k) { return [k, obj[k]]; }).sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); }); }
+  function activityMeters() {
+    meterList(byId("tools"), "Tools used", ranked(ST.activity.tools).map(function (kv) {
+      var tl = toolLabel(kv[0]); return [tl[1] ? tl[0] + " (" + tl[1] + ")" : tl[0], kv[1]];
+    }), false, "No tool calls recorded yet.");
+    meterList(byId("files"), "Files changed most", ranked(ST.activity.files_touched), true, "No file edits recorded yet.");
+  }
+  function commandsNote() {
+    var c = ST.activity.commands;
+    if (c.run) byId("tools").appendChild(el("p", { "class": "small", style: "margin-top:10px", text: plural(c.run, "shell command") + ", " + c.failed + " failed." }));
+  }
+
+  // ---------- insights ----------
+  var RULE_LABEL = {
+    "agent-note": "Claude's note", "observer-review": "Review", "failing-streak": "Repeated failure",
+    "edit-loop": "Edit loop", "context-pressure": "Context pressure", "untested-change": "Untested change",
+    "scope-drift": "Outside the task", "big-diff": "Large change", "guard-hit": "Guard", "threat-opened": "New threat"
+  };
+  function insights() {
+    var host = byId("insights");
+    var I = (ST.insights || []).slice().reverse();
+    byId("insights-lede").textContent = I.length ? "Newest first." : "";
+    if (!I.length) { host.appendChild(el("p", { "class": "empty", text: "No insights yet. Claude's notes and the live checks (edit loops, repeated failures, untested changes) appear here." })); return; }
+    host.appendChild(el("div", { "class": "panel" }, [el("ol", { "class": "feed" }, I.slice(0, 100).map(function (i) {
+      return el("li", null, [statusMark(LEVEL, i.level), el("span", { "class": "msg", text: i.message_untrusted }),
+        i.evidence_untrusted.length ? el("span", { "class": "ev" }, i.evidence_untrusted.map(function (e) { return el("code", { text: e }); })) : null,
+        el("span", { "class": "meta", text: (RULE_LABEL[i.rule] || i.rule) + ", " + when(i.ts) })]);
+    }))]));
+  }
+
+  // ---------- render (once from the file; again on every live update) ----------
+  var SECTIONS = ["summary", "ledger", "features", "bugs", "trend", "threats", "sessionbar", "timeline", "tests", "tools", "files", "insights"];
+  function render(data) {
+    // Keep the reader's place: which rows are expanded, which session is shown.
+    var open = {}, closed = {};
+    Array.prototype.forEach.call(document.querySelectorAll("details[data-key]"), function (d) {
+      (d.open ? open : closed)[d.getAttribute("data-key")] = true;
+    });
+    var pick = byId("session-pick"), keepSession = pick ? pick.value : null;
+
+    DATA = data; ST = data.state; TL = data.timelines || {};
+    derive();
+    SECTIONS.forEach(function (id) { byId(id).textContent = ""; });
+    byId("threats").className = "split";
+    header(); summary(); ledger(); features(); bugs(); threats(); drawTrend();
+    timeline(keepSession); tests(); activityMeters(); commandsNote(); insights();
+
+    Array.prototype.forEach.call(document.querySelectorAll("details[data-key]"), function (d) {
+      var k = d.getAttribute("data-key");
+      if (open[k]) d.open = true; else if (closed[k]) d.open = false;
+    });
+  }
+  render(INITIAL);
+
+  // ---------- live mode (when served by `cyberplug observe serve`) ----------
+  if (INITIAL.live && window.EventSource && window.fetch) {
+    var badge = byId("live");
+    var setLive = function (text, ok) { badge.hidden = false; badge.textContent = text; badge.className = "live" + (ok ? "" : " off"); };
+    var refreshing = false, again = false;
+    var refresh = function () {
+      if (refreshing) { again = true; return; }
+      refreshing = true;
+      fetch("state" + location.search, { cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) { shown = d.version; render(d); setLive("Live, updated " + clock(new Date().toISOString()), true); })
+        .catch(function () { setLive("Live view lost its connection", false); })
+        .then(function () { refreshing = false; if (again) { again = false; refresh(); } });
+    };
+    var shown = INITIAL.version;
+    var es = new EventSource("events" + location.search);
+    // Anything that changed between loading the page and connecting (or while reconnecting) is caught here.
+    es.addEventListener("hello", function (e) { setLive("Live", true); if (e.data !== shown) refresh(); });
+    es.addEventListener("update", function (e) { if (e.data !== shown) refresh(); });
+    es.onerror = function () { setLive("Reconnecting", false); };
+  }
+})();
+</script>
+</body>
+</html>

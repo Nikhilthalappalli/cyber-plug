@@ -1,0 +1,23 @@
+{
+  "_comment": "cyber-plug guard policy. Each rule is 'block' (deny the tool call), 'warn' (ask the user) or 'off'. Override per user in ~/.cyberplug/policy.json; a project's .claude/cyberplug-policy.json can only make rules stricter.",
+  "rules": {
+    "remote-script-exec": "block",
+    "secret-in-command": "block",
+    "credential-exfiltration": "block",
+    "destructive-command": "block",
+    "ssh-key-write": "block",
+    "generic-secret-in-command": "warn",
+    "sensitive-file-access": "warn",
+    "force-push": "warn",
+    "suspicious-package": "warn",
+    "unpinned-mcp-server": "warn",
+    "write-outside-project": "warn",
+    "sensitive-path-write": "warn",
+    "secret-in-file": "warn",
+    "hidden-text-in-file": "warn",
+    "sensitive-file-read": "warn",
+    "suspicious-fetch-url": "warn"
+  },
+  "check_registry": false,
+  "registry_timeout_seconds": 3
+}

@@ -1,0 +1,19 @@
+{
+  "name": "cyber-plug",
+  "owner": { "name": "cyber-plug contributors" },
+  "metadata": {
+    "description": "Security scanning, guardrails and progress tracking for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "cyber-plug",
+      "source": "./",
+      "description": "AI-aware security scanner and guardrails, plus progress tracking: what Claude did, features and bugs, threats opened and fixed, live insights and a dashboard."
+    },
+    {
+      "name": "cyber-plug-companion",
+      "source": "./companion",
+      "description": "Optional: shows cyber-plug's progress tracking inside Claude Code (status line, /progress pane, alerts for new risks)."
+    }
+  ]
+}

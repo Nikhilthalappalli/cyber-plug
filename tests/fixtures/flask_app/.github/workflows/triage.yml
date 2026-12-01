@@ -1,0 +1,14 @@
+name: triage
+on:
+  issue_comment:
+    types: [created]
+permissions: write-all
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: someorg/some-action@v1
+      - run: echo "Title: ${{ github.event.issue.title }}"
+      - uses: anthropics/claude-code-action@v1
+        with:
+          prompt: Triage this issue.

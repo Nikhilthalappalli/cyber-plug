@@ -1,0 +1,16 @@
+{"ts": "2026-12-01T09:00:00+00:00", "event": "session_start", "session": "sess-demo-1", "detail_untrusted": "startup", "model": "claude-opus-5-5"}
+{"ts": "2026-12-01T09:00:05+00:00", "event": "prompt", "session": "sess-demo-1", "detail_untrusted": "Add a password reset endpoint and write tests for it"}
+{"ts": "2026-12-01T09:00:20+00:00", "event": "subagent_start", "session": "sess-demo-1", "agent": "Explore"}
+{"ts": "2026-12-01T09:00:41+00:00", "event": "subagent_stop", "session": "sess-demo-1", "agent": "Explore", "detail_untrusted": "Found the reset flow in app/auth.py."}
+{"ts": "2026-12-01T09:01:10+00:00", "event": "tool", "session": "sess-demo-1", "tool": "Read", "tool_use_id": "t1", "target_untrusted": "app/auth.py", "ok": true, "duration_ms": 9}
+{"ts": "2026-12-01T09:02:00+00:00", "event": "tool", "session": "sess-demo-1", "tool": "Edit", "tool_use_id": "t2", "target_untrusted": "app/auth.py", "ok": true, "files": ["app/auth.py"], "duration_ms": 14}
+{"ts": "2026-12-01T09:03:00+00:00", "event": "tool", "session": "sess-demo-1", "tool": "Bash", "tool_use_id": "t3", "target_untrusted": "pytest tests/test_auth.py -q", "ok": false, "duration_ms": 1830, "test": "fail", "detail_untrusted": "Exit code 1 ..F. FAILED tests/test_auth.py::test_reset_token_expires - AssertionError 1 failed, 3 passed in 1.71s"}
+{"ts": "2026-12-01T09:05:30+00:00", "event": "tool", "session": "sess-demo-1", "tool": "Bash", "tool_use_id": "t4", "target_untrusted": "git diff --stat", "ok": true, "duration_ms": 120}
+{"ts": "2026-12-01T09:06:00+00:00", "event": "tool", "session": "sess-demo-1", "tool": "Edit", "tool_use_id": "t5", "target_untrusted": "app/auth.py", "ok": true, "files": ["app/auth.py"], "duration_ms": 11}
+{"ts": "2026-12-01T09:07:00+00:00", "event": "tool", "session": "sess-demo-1", "tool": "Bash", "tool_use_id": "t6", "target_untrusted": "pytest tests/test_auth.py -q", "ok": true, "duration_ms": 2140, "test": "pass"}
+{"ts": "2026-12-01T09:07:12+00:00", "event": "tool", "session": "sess-demo-1", "tool": "mcp__plugin_cyber-plug_scanner__log_bug", "tool_use_id": "t7", "target_untrusted": "", "ok": true, "duration_ms": 310}
+{"ts": "2026-12-01T09:09:00+00:00", "event": "guard", "session": "sess-demo-1", "tool": "Write", "rule": "secret-in-file", "decision": "ask", "target_untrusted": "Write: app/config.py", "detail_untrusted": "writes what looks like a secret into a file"}
+{"ts": "2026-12-01T09:09:05+00:00", "event": "tool", "session": "sess-demo-1", "tool": "Write", "tool_use_id": "t8", "target_untrusted": "app/config.py", "ok": true, "files": ["app/config.py"], "duration_ms": 8}
+{"ts": "2026-12-01T09:10:00+00:00", "event": "tool", "session": "sess-demo-1", "tool": "mcp__plugin_cyber-plug_scanner__log_feature", "tool_use_id": "t9", "target_untrusted": "", "ok": true, "duration_ms": 280}
+{"ts": "2026-12-01T09:10:30+00:00", "event": "turn_end", "session": "sess-demo-1", "detail_untrusted": "Added POST /auth/reset with token expiry; 4 tests pass."}
+{"ts": "2026-12-01T09:12:00+00:00", "event": "session_end", "session": "sess-demo-1", "detail_untrusted": "prompt_input_exit"}

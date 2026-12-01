@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Security Posture Dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --surface-2: #f3f2ef;
+  --ink: #0b0b0b; --ink-2: #52514e; --muted: #6f6d68;
+  --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10);
+  --accent: #2a78d6;
+  --sev-critical: #d03b3b; --sev-high: #ec835a; --sev-medium: #fab219; --sev-low: #5598e7; --sev-info: #a3a19b;
+  --on-critical: #ffffff; --on-high: #0b0b0b; --on-medium: #0b0b0b; --on-low: #0b0b0b; --on-info: #0b0b0b;
+  --good: #0ca30c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232322;
+    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #9a988f;
+    --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+    --accent: #3987e5; --sev-low: #3987e5; --sev-info: #6b6a64;
+    --on-low: #0b0b0b; --on-info: #f0efec;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232322;
+  --ink: #f0efec; --ink-2: #c3c2b7; --muted: #9a988f;
+  --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10);
+  --accent: #3987e5; --sev-low: #3987e5; --sev-info: #6b6a64;
+  --on-low: #0b0b0b; --on-info: #f0efec;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+header.top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+.meta { color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
+.btn { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.btn:hover { background: var(--surface-2); }
+.grid { display: grid; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; min-width: 0; }
+.hero { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; margin-bottom: 16px; }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+.score { display: flex; align-items: center; gap: 16px; }
+.score svg { flex: none; }
+.score-num { font-size: 44px; font-weight: 700; line-height: 1; }
+.score-sub { color: var(--ink-2); margin-top: 6px; }
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 560px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tile { border: 1px solid var(--ring); border-radius: 10px; padding: 10px; background: var(--surface); }
+.tile .v { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.tile .k { display: flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 12px; }
+.dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.badge::before { font-size: 10px; }
+.lv-critical { background: var(--sev-critical); color: var(--on-critical); } .lv-critical::before { content: "\25B2"; }
+.lv-high { background: var(--sev-high); color: var(--on-high); } .lv-high::before { content: "\25B2"; }
+.lv-medium { background: var(--sev-medium); color: var(--on-medium); } .lv-medium::before { content: "\25C6"; }
+.lv-low { background: var(--sev-low); color: var(--on-low); } .lv-low::before { content: "\25BC"; }
+.lv-info, .lv-none { background: var(--sev-info); color: var(--on-info); } .lv-none::before { content: "\2713"; } .lv-info::before { content: "\2139"; }
+.cats { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-bottom: 16px; }
+.cat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.cat-head h3 { font-size: 14px; margin: 0; }
+.bar { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; background: var(--surface-2); }
+.bar span { display: block; height: 100%; min-width: 4px; cursor: default; }
+.bar span:hover { filter: brightness(1.1); outline: 2px solid var(--ink); outline-offset: -2px; }
+.cat-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--ink-2); font-size: 12px; }
+.cat-counts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-2); font-size: 12px; margin: -4px 0 12px; }
+.legend span { display: inline-flex; gap: 6px; align-items: center; }
+.two { grid-template-columns: 1fr 1fr; margin-bottom: 16px; }
+@media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--ring); }
+.stack-row { display: grid; grid-template-columns: 120px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--grid); }
+.stack-row:first-of-type { border-top: 0; }
+.stack-row .k { color: var(--ink-2); font-size: 12px; padding-top: 2px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px; border-top: 1px solid var(--grid); vertical-align: top; }
+th { font-size: 12px; color: var(--ink-2); font-weight: 600; border-top: 0; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; }
+.scroll { overflow-x: auto; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.filters input[type=search], .filters select { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 5px 8px; min-width: 0; }
+.filters input[type=search] { flex: 1 1 200px; }
+.sevtoggle { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.sevtoggle button[aria-pressed="false"] { opacity: 0.4; }
+.sevtoggle button { border: 0; cursor: pointer; font: inherit; }
+tr.f-row { cursor: pointer; }
+tr.f-row:hover td { background: var(--surface-2); }
+tr.f-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.loc { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.rule { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); }
+.detail td { background: var(--surface-2); }
+.detail h4 { margin: 12px 0 4px; font-size: 13px; }
+.detail h4:first-child { margin-top: 0; }
+pre { background: var(--page); border: 1px solid var(--ring); border-radius: 8px; padding: 10px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; margin: 4px 0; }
+.untrusted { border-left: 3px solid var(--sev-medium); }
+.refs { color: var(--ink-2); font-size: 12px; }
+.pb { border-top: 1px solid var(--grid); margin-top: 12px; padding-top: 8px; }
+.pb p, .pb li { margin: 4px 0; }
+.empty { color: var(--ink-2); padding: 16px 8px; }
+.notes li { color: var(--ink-2); font-size: 13px; }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--ink); color: var(--surface); font-size: 12px; padding: 6px 8px; border-radius: 6px; display: none; max-width: 240px; }
+.ran-no { color: var(--muted); }
+@media (forced-colors: active) { .bar span, .dot { forced-color-adjust: none; border: 1px solid CanvasText; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Security Posture</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <button class="btn" id="theme" type="button">Toggle theme</button>
+  </header>
+
+  <section class="hero">
+    <div class="card score" aria-label="Overall score">
+      <svg id="gauge" width="96" height="96" viewBox="0 0 96 96" role="img"></svg>
+      <div>
+        <div class="score-num" id="score-num"></div>
+        <div class="score-sub" id="score-sub"></div>
+        <div style="margin-top:8px" id="score-level"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Findings by severity</h2>
+      <div class="tiles" id="tiles"></div>
+    </div>
+  </section>
+
+  <h2>Threat level by category</h2>
+  <div class="legend" id="legend"></div>
+  <div class="grid cats" id="cats"></div>
+
+  <div class="grid two">
+    <div class="card">
+      <h2>Detected stack</h2>
+      <div id="stack"></div>
+    </div>
+    <div class="card">
+      <h2>Strategies applied</h2>
+      <div class="scroll"><table id="strategies"><thead><tr><th>Detector</th><th>Why</th><th class="num">Findings</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Findings</h2>
+    <div class="filters">
+      <div class="sevtoggle" id="sevfilter" role="group" aria-label="Severity filter"></div>
+      <select id="catfilter" aria-label="Category"></select>
+      <select id="conffilter" aria-label="Confidence">
+        <option value="">Any confidence</option><option value="high">High confidence</option>
+        <option value="medium">Medium+ confidence</option>
+      </select>
+      <input type="search" id="q" placeholder="Search title, file, rule..." aria-label="Search findings">
+    </div>
+    <div class="scroll">
+      <table id="findings">
+        <thead><tr><th>Severity</th><th>Finding</th><th>Location</th><th>Category</th><th>Confidence</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="meta" id="count" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" id="notes-card" style="margin-top:16px; display:none">
+    <h2>Scan notes</h2>
+    <ul class="notes" id="notes"></ul>
+  </div>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script id="cyberplug-data" type="application/octet-stream">__CYBERPLUG_DATA_B64__</script>
+<script>
+(function () {
+  "use strict";
+  // All repository-derived strings are inserted with textContent only.
+  var raw = document.getElementById("cyberplug-data").textContent.trim();
+  var bytes = Uint8Array.from(atob(raw), function (c) { return c.charCodeAt(0); });
+  var DATA = JSON.parse(new TextDecoder().decode(bytes));
+  var SEVS = ["critical", "high", "medium", "low", "info"];
+  var SEV_LABEL = { critical: "Critical", high: "High", medium: "Medium", low: "Low", info: "Info", none: "None" };
+  var CONF_RANK = { high: 3, medium: 2, low: 1 };
+
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "class") n.className = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    }
+    (children || []).forEach(function (c) { if (c != null) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function badge(level) { return el("span", { "class": "badge lv-" + level, text: SEV_LABEL[level] || level }); }
+  function svgEl(tag, attrs) { var n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (var k in attrs) n.setAttribute(k, attrs[k]); return n; }
+
+  // Theme toggle (remembered per viewer when storage is available).
+  var rootEl = document.documentElement;
+  try { var saved = localStorage.getItem("cyberplug-theme"); if (saved) rootEl.setAttribute("data-theme", saved); } catch (e) {}
+  document.getElementById("theme").addEventListener("click", function () {
+    var dark = rootEl.getAttribute("data-theme") ? rootEl.getAttribute("data-theme") === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    var next = dark ? "light" : "dark";
+    rootEl.setAttribute("data-theme", next);
+    try { localStorage.setItem("cyberplug-theme", next); } catch (e) {}
+  });
+
+  // Tooltip
+  var tip = document.getElementById("tip");
+  function showTip(e, text) { tip.textContent = text; tip.style.display = "block"; moveTip(e); }
+  function moveTip(e) {
+    var x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+
+  // Header
+  var when = new Date(DATA.scanned_at);
+  document.getElementById("meta").textContent = DATA.root + " · " + when.toLocaleString() + " · " +
+    DATA.files_scanned + " files · " + DATA.duration_seconds + "s · cyber-plug " + DATA.version;
+
+  // Score gauge
+  var S = DATA.score;
+  var g = document.getElementById("gauge");
+  var r = 40, c = 2 * Math.PI * r, frac = Math.max(0, Math.min(1, S.score / 100));
+  var scoreColor = { critical: "var(--sev-critical)", high: "var(--sev-high)", medium: "var(--sev-medium)", low: "var(--good)", none: "var(--good)" }[S.level];
+  g.appendChild(svgEl("circle", { cx: 48, cy: 48, r: r, fill: "none", stroke: "var(--grid)", "stroke-width": 8 }));
+  g.appendChild(svgEl("circle", { cx: 48, cy: 48, r: r, fill: "none", stroke: scoreColor, "stroke-width": 8, "stroke-linecap": "round",
+    "stroke-dasharray": (c * frac) + " " + c, transform: "rotate(-90 48 48)" }));
+  g.setAttribute("aria-label", "Score " + S.score + " out of 100");
+  document.getElementById("score-num").textContent = S.score;
+  document.getElementById("score-sub").textContent = "out of 100 · grade " + S.grade;
+  var lvl = document.getElementById("score-level");
+  lvl.appendChild(document.createTextNode("Overall threat: "));
+  lvl.appendChild(badge(S.level));
+
+  // Severity tiles
+  var tiles = document.getElementById("tiles");
+  SEVS.forEach(function (s) {
+    tiles.appendChild(el("div", { "class": "tile" }, [
+      el("div", { "class": "v", text: String(S.counts[s] || 0) }),
+      el("div", { "class": "k" }, [el("span", { "class": "dot", style: "background:var(--sev-" + s + ")" }), SEV_LABEL[s]])
+    ]));
+  });
+
+  // Legend + category cards
+  var legend = document.getElementById("legend");
+  SEVS.forEach(function (s) { legend.appendChild(el("span", null, [el("span", { "class": "dot", style: "background:var(--sev-" + s + ")" }), SEV_LABEL[s]])); });
+  var cats = document.getElementById("cats");
+  var catLabel = {};
+  S.categories.forEach(function (cat) {
+    catLabel[cat.category] = cat.label;
+    var total = SEVS.reduce(function (a, s) { return a + (cat.counts[s] || 0); }, 0);
+    var strat = DATA.strategies.filter(function (x) { return x.category === cat.category; })[0];
+    if (!total && cat.category === "dynamic" && !strat) return;
+    var bar = el("div", { "class": "bar", role: "img", "aria-label": cat.label + ": " + total + " findings" });
+    SEVS.forEach(function (s) {
+      var n = cat.counts[s] || 0;
+      if (!n) return;
+      var seg = el("span", { style: "flex:" + n + ";background:var(--sev-" + s + ")" });
+      var label = cat.label + " — " + SEV_LABEL[s] + ": " + n;
+      seg.addEventListener("mouseenter", function (e) { showTip(e, label); });
+      seg.addEventListener("mousemove", moveTip);
+      seg.addEventListener("mouseleave", hideTip);
+      bar.appendChild(seg);
+    });
+    var counts = el("div", { "class": "cat-counts" });
+    if (total) SEVS.forEach(function (s) { if (cat.counts[s]) counts.appendChild(el("span", null, [el("b", { text: String(cat.counts[s]) }), " " + SEV_LABEL[s].toLowerCase()])); });
+    else counts.appendChild(el("span", { text: strat && !strat.ran ? "Not applicable: " + strat.reason : "No findings" }));
+    var card = el("div", { "class": "card" }, [
+      el("div", { "class": "cat-head" }, [el("h3", { text: cat.label }), badge(cat.level)]),
+      bar, counts
+    ]);
+    card.style.cursor = total ? "pointer" : "default";
+    if (total) card.addEventListener("click", function () { catSel.value = cat.category; render(); document.getElementById("findings").scrollIntoView({ behavior: "smooth" }); });
+    cats.appendChild(card);
+  });
+
+  // Stack
+  var st = DATA.stack, stack = document.getElementById("stack");
+  function row(k, items) {
+    if (!items || !items.length) return;
+    var chips = el("div", { "class": "chips" });
+    items.forEach(function (i) { chips.appendChild(el("span", { "class": "chip", text: i })); });
+    stack.appendChild(el("div", { "class": "stack-row" }, [el("div", { "class": "k", text: k }), chips]));
+  }
+  row("Languages", Object.keys(st.languages).map(function (l) { return l + " (" + st.languages[l] + ")"; }));
+  row("AI / agents", st.ai_frameworks.concat(st.llm_files ? [st.llm_files + " files call a model"] : []));
+  row("Agent config", st.agent_config);
+  row("Frameworks", st.frameworks);
+  row("Packages", st.package_managers);
+  row("Infrastructure", st.infra);
+  if (!stack.childNodes.length) stack.appendChild(el("div", { "class": "empty", text: "Nothing detected." }));
+
+  // Strategies
+  var sb = document.querySelector("#strategies tbody");
+  DATA.strategies.forEach(function (s) {
+    sb.appendChild(el("tr", { "class": s.ran ? "" : "ran-no" }, [
+      el("td", null, [el("div", { text: s.detector }), el("div", { "class": "rule", text: catLabel[s.category] || s.category })]),
+      el("td", { text: (s.ran ? "" : "Skipped: ") + s.reason }),
+      el("td", { "class": "num", text: s.ran ? String(s.findings) : "—" })
+    ]));
+  });
+
+  // Filters
+  var activeSev = {}; SEVS.forEach(function (s) { activeSev[s] = true; });
+  var sevBox = document.getElementById("sevfilter");
+  SEVS.forEach(function (s) {
+    var b = el("button", { type: "button", "class": "badge lv-" + s, "aria-pressed": "true", text: SEV_LABEL[s] + " " + (S.counts[s] || 0) });
+    b.addEventListener("click", function () { activeSev[s] = !activeSev[s]; b.setAttribute("aria-pressed", String(activeSev[s])); render(); });
+    sevBox.appendChild(b);
+  });
+  var catSel = document.getElementById("catfilter");
+  catSel.appendChild(el("option", { value: "", text: "All categories" }));
+  S.categories.forEach(function (cat) { if (SEVS.some(function (s) { return cat.counts[s]; })) catSel.appendChild(el("option", { value: cat.category, text: cat.label })); });
+  var confSel = document.getElementById("conffilter"), q = document.getElementById("q");
+  [catSel, confSel].forEach(function (x) { x.addEventListener("change", render); });
+  q.addEventListener("input", render);
+
+  // Minimal, safe markdown -> DOM for playbooks (headings, lists, bold, code, fences, tables as pre).
+  function inline(text, parent) {
+    var re = /(\*\*[^*]+\*\*|`[^`]+`)/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var t = m[0];
+      parent.appendChild(t[0] === "*" ? el("strong", { text: t.slice(2, -2) }) : el("code", { text: t.slice(1, -1) }));
+      last = m.index + t.length;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+    return parent;
+  }
+  function markdown(md) {
+    var root = el("div", { "class": "pb" }), lines = md.split("\n"), i = 0, list = null;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^```/.test(line)) {
+        var buf = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+        root.appendChild(el("pre", { text: buf.join("\n") })); i++; list = null; continue;
+      }
+      if (/^\|/.test(line)) {
+        var tb = [];
+        while (i < lines.length && /^\|/.test(lines[i])) tb.push(lines[i++]);
+        root.appendChild(el("pre", { text: tb.join("\n") })); list = null; continue;
+      }
+      var h = /^(#{1,4})\s+(.*)$/.exec(line);
+      var li = /^\s*(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
+      if (h) { root.appendChild(inline(h[2], el("h4"))); list = null; }
+      else if (li) { if (!list) { list = el("ul"); root.appendChild(list); } list.appendChild(inline(li[1], el("li"))); }
+      else if (line.trim()) { root.appendChild(inline(line, el("p"))); list = null; }
+      else list = null;
+      i++;
+    }
+    return root;
+  }
+
+  var tbody = document.querySelector("#findings tbody");
+  var openId = null;
+  function render() {
+    var term = q.value.trim().toLowerCase(), cat = catSel.value, minConf = confSel.value ? CONF_RANK[confSel.value] : 0;
+    var list = DATA.findings.filter(function (f) {
+      if (!activeSev[f.severity]) return false;
+      if (cat && f.category !== cat) return false;
+      if (minConf && CONF_RANK[f.confidence] < minConf) return false;
+      if (term && (f.title + " " + f.file + " " + f.rule_id + " " + f.description).toLowerCase().indexOf(term) < 0) return false;
+      return true;
+    });
+    tbody.textContent = "";
+    if (!list.length) tbody.appendChild(el("tr", null, [el("td", { colspan: "5", "class": "empty", text: DATA.findings.length ? "No findings match the filters." : "No findings. Nice work." })]));
+    list.forEach(function (f) {
+      var loc = f.file ? f.file + (f.line ? ":" + f.line : "") : "(project)";
+      var tr = el("tr", { "class": "f-row", tabindex: "0", "aria-expanded": String(openId === f.id) }, [
+        el("td", null, [badge(f.severity)]),
+        el("td", null, [el("div", { text: f.title }), el("div", { "class": "rule", text: f.rule_id })]),
+        el("td", { "class": "loc", text: loc }),
+        el("td", { text: catLabel[f.category] || f.category }),
+        el("td", { text: f.confidence })
+      ]);
+      function toggle() { openId = openId === f.id ? null : f.id; render(); }
+      tr.addEventListener("click", toggle);
+      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+      tbody.appendChild(tr);
+      if (openId === f.id) {
+        var box = el("td", { colspan: "5" }, [el("h4", { text: "What is wrong" }), el("p", { text: f.description })]);
+        if (f.snippet) {
+          box.appendChild(el("h4", { text: "Code (from the repository, secrets redacted)" }));
+          box.appendChild(el("pre", { "class": "untrusted", text: f.snippet }));
+        }
+        if (f.remediation) { box.appendChild(el("h4", { text: "How to fix" })); box.appendChild(el("p", { text: f.remediation })); }
+        var refs = [f.cwe, f.owasp ? "OWASP " + f.owasp : null, f.playbook ? "playbook: " + f.playbook : null].filter(Boolean);
+        if (refs.length) box.appendChild(el("div", { "class": "refs", text: refs.join(" · ") }));
+        if (f.playbook && DATA.playbooks && DATA.playbooks[f.playbook]) box.appendChild(markdown(DATA.playbooks[f.playbook]));
+        tbody.appendChild(el("tr", { "class": "detail" }, [box]));
+      }
+    });
+    document.getElementById("count").textContent = "Showing " + list.length + " of " + DATA.findings.length + " findings";
+  }
+  render();
+
+  if (DATA.notes && DATA.notes.length) {
+    document.getElementById("notes-card").style.display = "";
+    var ul = document.getElementById("notes");
+    DATA.notes.forEach(function (n) { ul.appendChild(el("li", { text: n })); });
+  }
+})();
+</script>
+</body>
+</html>

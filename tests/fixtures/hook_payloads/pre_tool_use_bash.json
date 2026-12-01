@@ -1,0 +1,1 @@
+{ "session_id": "sess-demo-1", "transcript_path": "/home/dev/.claude/projects/demo/sess-demo-1.jsonl", "cwd": "/work/demo", "permission_mode": "default", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_use_id": "toolu_01", "tool_input": { "command": "pytest tests/test_auth.py -q", "description": "Run auth tests" } }
