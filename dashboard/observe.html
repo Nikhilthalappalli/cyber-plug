@@ -102,7 +102,8 @@ button { font: inherit; color: inherit; }
 .crumb { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; margin-bottom: 20px; }
 .crumb svg { color: var(--muted); }
 .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 8px; }
-.title h1 { font-size: 28px; line-height: 32px; font-weight: 500; margin: 0; letter-spacing: -0.01em; }
+.title h1 { font-size: 28px; line-height: 32px; font-weight: 500; margin: 0; letter-spacing: -0.01em; min-width: 0; overflow-wrap: anywhere; }
+.title > span { min-width: 0; overflow-wrap: anywhere; }
 .title span { font-size: 28px; line-height: 32px; color: var(--muted); }
 .summary { color: var(--text-2); font-size: 15px; line-height: 22px; max-width: 72ch; margin-bottom: 24px; }
 .summary p { margin: 0; }
@@ -115,7 +116,7 @@ button { font: inherit; color: inherit; }
 .card h2 svg { color: var(--muted); }
 .card h2 .n { font-family: var(--mono); font-size: 12px; color: var(--muted); font-weight: 400; }
 .card .lede { font-size: 13px; color: var(--text-2); margin: 0; }
-.card .body { padding: 12px 20px 20px; }
+.card .body { padding: 12px 20px 20px; overflow-x: auto; }  /* a wide table scrolls inside its card, never the page */
 .grid { display: grid; gap: 16px; margin-bottom: 16px; }
 .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); align-items: start; }
@@ -142,6 +143,7 @@ table.data { border-collapse: collapse; margin-top: 8px; width: 100%; font-size:
 table.data th, table.data td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.data th { font-weight: 500; color: var(--text-2); }
 table.data td.mono { white-space: nowrap; }
+table.data td.cmd { white-space: normal; overflow-wrap: anywhere; word-break: break-word; min-width: 12ch; }
 
 /* ---------- rows: features, bugs, threats, log ---------- */
 .list { list-style: none; margin: 0; padding: 0; }
@@ -915,7 +917,7 @@ details.row[open] > summary { background: var(--raised); }
       el("tbody", null, runs.slice(0, 100).map(function (r) {
         var ok = r.e.test === "pass";
         return el("tr", null, [el("td", null, [mark(ok ? "check" : "cross", ok ? "var(--pos)" : "var(--neg)", ok ? "Passed" : "Failed")]),
-          el("td", { "class": "mono", text: r.e.target_untrusted || "" }),
+          el("td", { "class": "mono cmd", title: r.e.target_untrusted || "", text: short(r.e.target_untrusted || "", 160) }),
           el("td", { "class": "mono", text: when(r.e.ts) + "  " + tcode(r.e.ts, r.s.started_at) }),
           el("td", { "class": "mono", text: r.e.duration_ms != null ? (r.e.duration_ms >= 1000 ? (r.e.duration_ms / 1000).toFixed(1) + " s" : r.e.duration_ms + " ms") : "" })]);
       }))]));
@@ -1003,7 +1005,7 @@ details.row[open] > summary { background: var(--raised); }
     host.appendChild(el("p", { "class": "sub", style: "margin-top:0", text: "Failed most often, last " + plural(sessionIds.length, "session") }));
     if (!list.length) { host.appendChild(el("p", { "class": "empty", text: "No failed commands in the recorded sessions" })); return; }
     host.appendChild(el("ol", { "class": "feed" }, list.slice(0, 6).map(function (kv) {
-      return el("li", null, [icon("cross", "var(--neg)"), el("span", { "class": "msg" }, [el("code", { text: kv[0] })]),
+      return el("li", null, [icon("cross", "var(--neg)"), el("span", { "class": "msg" }, [el("code", { title: kv[0], text: short(kv[0], 160) })]),
         el("span", { "class": "meta" }, [plural(kv[1].n, "failure") + ", last " + when(kv[1].last.ts),
           kv[1].last.detail_untrusted ? el("span", { "class": "mono ev", title: kv[1].last.detail_untrusted, text: short(kv[1].last.detail_untrusted, 90) }) : null])]);
     })));

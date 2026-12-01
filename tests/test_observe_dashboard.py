@@ -164,3 +164,36 @@ def test_page_renders_in_a_real_browser(project, tmp_path, which):
     else:  # the script source is in the DOM too, so check the rendered elements
         assert '<div class="summary" id="summary"><p>Nothing recorded yet.</p>' in dom
         assert '<p class="empty">No sessions recorded yet.</p>' in dom
+
+
+def test_long_commands_never_widen_the_page(tmp_path):
+    """A 600-character test command must wrap or scroll inside its card, never make the page scroll sideways."""
+    from cdp import Browser, find_browser
+
+    exe = find_browser()
+    if exe is None:
+        pytest.skip("no Chrome or Edge for a layout check")
+    long_cmd = "cd /very/long/project/path && " + " ".join(f"--option-{i}=value" for i in range(40)) + " && pytest -q tests"
+    C.handle({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": str(tmp_path), "prompt": "run it"})
+    for ok in (False, True):
+        name = "PostToolUse" if ok else "PostToolUseFailure"
+        extra = {"tool_response": {"stdout": "3 passed"}} if ok else {"error": "Exit code 1\n" + "x" * 400}
+        C.handle({"hook_event_name": name, "session_id": "s1", "cwd": str(tmp_path), "tool_name": "Bash",
+                  "tool_use_id": f"t{ok}", "tool_input": {"command": long_cmd}, **extra})
+    out = R.write(tmp_path)
+    b = Browser(exe).open(out.resolve().as_uri())
+    try:
+        b.wait_for("document.querySelector('#views a')")
+        for width in (1280, 390):
+            b.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": width < 600})
+            for view in ("overview", "activity", "log"):
+                b.eval(f"location.hash = '#/{view}'")
+                assert b.wait_for(f"document.querySelector('.view[data-view={view}]').hidden === false")
+                # charts redraw 0.12 s after a resize; judge the settled layout, as a reader sees it
+                settled = b.wait_for("document.documentElement.scrollWidth <= document.documentElement.clientWidth", seconds=3)
+                page = b.eval("document.documentElement.scrollWidth")
+                culprit = b.eval("""JSON.stringify(Array.from(document.querySelectorAll('body *')).filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+                    .slice(0, 4).map(e => [e.tagName, String(e.className.baseVal !== undefined ? e.className.baseVal : e.className), Math.round(e.getBoundingClientRect().right)]))""")
+                assert settled, f"{view} at {width}px is {page}px wide; widest elements: {culprit}"
+    finally:
+        b.close()
