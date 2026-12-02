@@ -49,7 +49,7 @@ claude --plugin-dir /path/to/cyber-plug
 claude plugin validate /path/to/cyber-plug
 ```
 
-On first launch the MCP server checks for its dependencies (`mcp`, `pyyaml`, `httpx`). If they're missing, it creates a private virtualenv in the plugin data directory and installs them once. To prepare it in advance:
+On first launch the MCP server checks for its dependencies (`mcp`, `pyyaml`, `httpx`). If they're missing, it installs them once into a private virtualenv in the plugin data directory, in the background. Until that finishes (about a minute), the plugin's tools show a single `setup_status` tool, while the hooks already work. When it's done, run `/mcp` and reconnect `plugin:cyber-plug:scanner`, or restart Claude Code. To prepare it in advance:
 
 ```bash
 cd cyber-plug && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Windows

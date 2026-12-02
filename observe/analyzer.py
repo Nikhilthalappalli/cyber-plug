@@ -37,6 +37,11 @@ def this_turn(events: list[dict]) -> list[dict]:
     return list(events)
 
 
+def _key(ev: dict) -> str:
+    """Test runs compare by their test command, so `cd x && pytest` and `pytest` are one run."""
+    return ev.get("test_cmd") or ev.get("target_untrusted") or ""
+
+
 def _tools(events: list[dict]) -> list[dict]:
     return [e for e in events if e.get("event") == "tool"]
 
@@ -79,9 +84,9 @@ def live_checks(state: dict, events: list[dict], ev: dict) -> list[dict]:
 
 
 def _failing_streak(state: dict, events: list[dict], ev: dict, sid, out: list) -> None:
-    target, streak = ev["target_untrusted"], 0
+    target, streak = _key(ev), 0
     for e in reversed(_tools(events)):
-        if e.get("target_untrusted") != target:
+        if _key(e) != target:
             continue
         if e.get("ok"):
             break

@@ -11,7 +11,7 @@ from pathlib import Path
 from . import __version__
 from .detectors.base import Detector, ScanContext, ScanOptions
 from .findings import CATEGORIES, Finding, dedup
-from .fs import walk
+from .fs import walk, walk_focused
 from .scoring import ScoreCard, score
 from .stacks import StackProfile, fingerprint
 
@@ -115,7 +115,8 @@ def scan(root: str | Path, categories: list[str] | None = None, network: bool = 
     if only_set is not None:
         persist = False
 
-    walked = walk(root_path, exclude_globs=exclude)
+    # An incremental scan reads only the changed files and the folders above them, not the whole project.
+    walked = walk(root_path, exclude_globs=exclude) if only_set is None else walk_focused(root_path, sorted(only_set))
     profile = fingerprint(walked.files)
     sdir = state_dir(root_path) if persist else None
     ctx = ScanContext(

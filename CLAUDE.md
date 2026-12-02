@@ -27,7 +27,9 @@ There is no linter or build step configured.
 
 - **Two runtimes, kept apart on purpose.**
   - `hooks/guard.py` runs on every matching tool call with the system `python`. It must stay **stdlib-only** and **fail open**: an internal error must never block the user's tool call. Its timeout is 10 s.
-  - The MCP server (`mcp_server/server.py`) and the CLI need `mcp`, `pyyaml` and `httpx`. They start through `mcp_server/launch.py`, which reuses the current interpreter if it has those packages, then `.venv`, then a private venv it creates under `$CLAUDE_PLUGIN_DATA`.
+  - The MCP server (`mcp_server/server.py`) and the CLI need `mcp`, `pyyaml` and `httpx`.
+  - **First start:** installing those packages takes longer than Claude Code's 30-second MCP connect limit. So when no ready environment exists, `launch.py` starts the install in a hidden background process and answers as a small stdlib stand-in server, whose only tool is `setup_status`. A managed environment counts as ready only once the install has written `.cyberplug-ready`. `CYBERPLUG_FORCE_SETUP_STUB=1` forces the stand-in for tests.
+  - **Windows:** background processes start with `CREATE_NO_WINDOW`, never `DETACHED_PROCESS`. A venv's `python.exe` is a launcher, and without a console its child would open a visible terminal. They start through `mcp_server/launch.py`, which reuses the current interpreter if it has those packages, then `.venv`, then a private venv it creates under `$CLAUDE_PLUGIN_DATA`.
   - `scanner/patterns.py`, `scanner/sanitize.py` and `scanner/data/` are stdlib-only because the guard imports them. Don't add third-party imports there.
 - **Scan pipeline** (`scanner/engine.py::scan`):
   1. `fs.walk` collects the files.
@@ -36,8 +38,9 @@ There is no linter or build step configured.
   4. Applicable detectors `run(ctx)` and yield `Finding`s.
   5. `dedup`, then `scoring.score`.
   6. The result is persisted to `<project>/.cyberplug/` (git-ignored). Persisted files: the last scan, cross-scan state such as tool hashes for rug-pull detection, and probe findings.
+- **Test runs are compared by their test command** (`capture.test_key`): the part of a shell command that runs the tests, with `cd …`, chained commands and output redirections removed.
 - **Incremental scans and the threat history** (P4):
-  - `scan(..., only=[rel paths])` fingerprints the stack from every file but runs detectors only on `only`, keeps only findings in those files, and **never persists**. Persisting would replace the last full result and advance baselines such as tool hashes.
+  - `scan(..., only=[rel paths])` reads only those files plus the files directly in their parent folders up to the root (`fs.walk_focused`), fingerprints the stack from them, and runs detectors only on `only`, keeps only findings in those files, and **never persists**. Persisting would replace the last full result and advance baselines such as tool hashes.
   - Every persisted full scan also merges into observe's threat history (`engine._sync_observe`). A category-limited scan can only fix threats in those categories (`scope_categories`).
   - At Stop, `observe_hook` collects the files that successful tool calls wrote during the turn. It then starts `hooks/observe_rescan.py` **detached**, using an interpreter from `mcp_server.launch.existing_python_with_deps()`, which never installs anything. If no such interpreter exists, there's no rescan.
   - The worker scans offline, calls `sync_threats(scope_files=...)`, appends a `scan` timeline event and re-renders the dashboard. Its errors go to `.cyberplug/observe/rescan.log`. Turn it off with `CYBERPLUG_OBSERVE_RESCAN=off`.

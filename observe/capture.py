@@ -96,6 +96,25 @@ def _target(tool: str, tool_input: dict, root: Path | None = None) -> str:
     return ""
 
 
+_SEGMENT = re.compile(r"&&|\|\||;|\n|(?<![|])\|(?![|])")  # &&, ||, ;, newline, or a single pipe
+_REDIRECT = re.compile(r"(?<!\S)\d?>>?\s*(?:&\d|\S+)")
+
+
+def test_key(command: str) -> str:
+    """The test invocation inside a shell command, so `cd app && pytest -q; echo done` and
+    `pytest -q` count as the same test run. Falls back to the whole command."""
+    for part in _SEGMENT.split(command):
+        part = " ".join(_REDIRECT.sub(" ", part).split())  # `2>&1`, `> out.log` don't change which test runs
+        if part and TEST_COMMAND.search(" " + part + " "):
+            return part
+    return " ".join(command.split())
+
+
+def run_key(ev: dict) -> str:
+    """What identifies a command for comparisons: the test part when there is one."""
+    return ev.get("test_cmd") or ev.get("target_untrusted") or ""
+
+
 def _count_lines(text) -> int:
     return len(str(text).splitlines()) if text else 0
 
@@ -169,6 +188,7 @@ def normalize(payload: dict, root: Path) -> dict | None:
             if not interrupted and not TEST_RUNNER_MISSING.search(output):
                 bad = failed or bool(TEST_FAILED_OUTPUT.search(output))
                 ev["test"] = "fail" if bad else "pass"
+                ev["test_cmd"] = S.clean(test_key(str(tool_input.get("command") or "")), DETAIL)
     elif name == "SubagentStart":
         ev.update(event="subagent_start", agent=S.clean(payload.get("agent_type"), 64))
     elif name == "SubagentStop":
@@ -311,7 +331,7 @@ def files_edited_since_failure(events: list[dict], ev: dict) -> list[str]:
     for prev in reversed(events):
         if prev.get("event") != "tool":
             continue
-        if prev.get("test") == "fail" and prev.get("target_untrusted") == ev.get("target_untrusted"):
+        if prev.get("test") == "fail" and run_key(prev) == run_key(ev):
             break
         if prev.get("ok"):
             out.extend(f for f in reversed(prev.get("files", ())) if f not in out)
@@ -386,7 +406,9 @@ def start_rescan(root: Path, session: str, files: list[str]) -> bool:
     kw: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
                 "close_fds": True, "cwd": str(root)}
     if os.name == "nt":
-        kw["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        # A hidden console, not DETACHED_PROCESS: a venv's python.exe is a launcher that starts the real
+        # interpreter, and with no console at all that child opens a new, visible terminal window.
+        kw["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True
     subprocess.Popen(argv, **kw)  # noqa: S603 - fixed argv, our own script

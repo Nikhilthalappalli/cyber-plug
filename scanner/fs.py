@@ -169,3 +169,62 @@ def walk(root: str | os.PathLike, exclude_globs: list[str] | None = None,
             break
 
     return WalkResult(files=files, skipped=skipped, truncated=truncated)
+
+
+MAX_FILES_PER_DIR = 200
+
+
+def walk_focused(root: str | os.PathLike, rels: list[str], max_bytes: int = MAX_FILE_BYTES) -> WalkResult:
+    """The given project-relative files, plus the files directly inside each of their parent folders
+    up to the root (where manifests such as package.json, pyproject.toml and .mcp.json live), plus
+    the project's .claude/ folder. Enough to fingerprint the stack for an incremental scan without
+    walking, or opening, the rest of a large project."""
+    root_path = Path(root).resolve()
+    seen: set[str] = set()
+    files: list[SourceFile] = []
+    skipped: list[str] = []
+
+    def add(full: Path) -> None:
+        try:
+            rel = full.relative_to(root_path).as_posix()
+        except ValueError:
+            return
+        if rel in seen:
+            return
+        seen.add(rel)
+        if full.is_symlink() and not _is_within(full, root_path):
+            skipped.append(f"{rel} (symlink outside scan root)")
+            return
+        try:
+            if not full.is_file():
+                return
+            size = full.stat().st_size
+        except OSError:
+            return
+        if size > max_bytes:
+            skipped.append(f"{rel} (larger than {max_bytes} bytes)")
+            return
+        if _is_binary(full):
+            return
+        files.append(SourceFile(path=full, rel=rel, language=language_for(full.name), size=size))
+
+    dirs: list[Path] = [root_path, root_path / ".claude"]
+    for rel in rels:
+        full = (root_path / rel).resolve()
+        if not _is_within(full, root_path):
+            continue
+        add(full)
+        parent = full.parent
+        while _is_within(parent, root_path) and parent not in dirs:
+            dirs.append(parent)
+            if parent == root_path:
+                break
+            parent = parent.parent
+    for d in dirs:
+        try:
+            entries = sorted(p for p in d.iterdir() if p.is_file())[:MAX_FILES_PER_DIR]
+        except OSError:
+            continue
+        for p in entries:
+            add(p)
+    return WalkResult(files=files, skipped=skipped, truncated=False)

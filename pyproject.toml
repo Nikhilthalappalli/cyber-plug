@@ -1,6 +1,6 @@
 [project]
 name = "cyber-plug"
-version = "0.3.0"
+version = "0.3.1"
 description = "AI-aware vulnerability scanner, guardrails and progress tracking plugin for Claude Code"
 readme = "README.md"
 requires-python = ">=3.11"

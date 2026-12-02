@@ -152,12 +152,16 @@ def summary_context(state: dict) -> str:
 
 # --- inference ----------------------------------------------------------------------
 
+def _key(ev: dict) -> str:
+    return ev.get("test_cmd") or ev.get("target_untrusted") or ""
+
+
 def previous_test_status(events: list[dict], ev: dict) -> str | None:
     """Status of the last earlier run of the same test command in this session's timeline."""
     for prev in reversed(events):
         if prev.get("tool_use_id") == ev.get("tool_use_id"):
             continue
-        if prev.get("event") == "tool" and prev.get("test") and prev.get("target_untrusted") == ev.get("target_untrusted"):
+        if prev.get("event") == "tool" and prev.get("test") and _key(prev) == _key(ev):
             return prev["test"]
     return None
 
@@ -169,7 +173,7 @@ def infer_test_outcome(state: dict, ev: dict, previous: str | None, fix_files=()
     The next passing run of that command marks the inferred bug fixed. Agent-reported bugs are
     never touched here.
     """
-    status, command = ev.get("test"), ev.get("target_untrusted") or ""
+    status, command = ev.get("test"), _key(ev)
     if not status or not command:
         return None
     title = REGRESSION_PREFIX + command
