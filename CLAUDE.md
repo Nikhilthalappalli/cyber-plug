@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-`cyber-plug` is a Claude Code plugin (Python 3.11+). Today it does three things: it scans the project Claude is working on for security issues, scores the result, and renders an offline HTML dashboard. It also has a `PreToolUse` guard hook that blocks or flags risky tool calls. It is being extended into an **agent observability plugin** that tracks features, bugs, threats and live insights. The design and phases are in `PLAN.md`; read it before working on the observability parts.
+`cyber-plug` is a Claude Code plugin (Python 3.11+). It scans the project Claude is working on for security issues, scores the result, and renders an offline HTML dashboard. It also has a `PreToolUse` guard hook that blocks or flags risky tool calls, and an **agent observability** layer that tracks features, bugs, threats and live insights. `PLAN.md` holds the observability design and its reasoning; read it before changing the observability parts.
 
 ## Commands
 
