@@ -91,3 +91,37 @@ def test_ledger_tools_round_trip(tmp_path):
     assert is_error and "no item with id 'B-99'" in bad.content[0].text
     assert view["counts"]["features"] == {"done": 1} and view["bugs"][0]["severity"] == "high"
     assert (tmp_path / ".cyberplug" / "observe" / "observe.json").exists()
+
+
+async def _expected_errors(project):
+    params = StdioServerParameters(command=sys.executable, args=[str(ROOT / "mcp_server" / "launch.py")],
+                                   env={"CLAUDE_PROJECT_DIR": str(project), "PATH": "", "SYSTEMROOT": "C:\\Windows"})
+    calls = {
+        "findings": ("get_findings", {}),
+        "dashboard": ("generate_dashboard", {}),
+        "severity": ("get_findings", {"severity_min": "urgent"}),
+        "directory": ("get_findings", {"path": "missing-folder"}),
+        "ledger directory": ("get_ledger", {"path": "missing-folder"}),
+        "categories": ("scan_project", {"categories": ["nope"], "offline": True}),
+        "category": ("scan_category", {"category": "nope"}),
+        "playbook": ("get_playbook", {"name_or_rule_id": "nope"}),
+    }
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            return {name: await session.call_tool(tool, args) for name, (tool, args) in calls.items()}
+
+
+def test_expected_scanner_errors_reach_the_model(tmp_path):
+    """The SDK hides the text of anything but ToolError, which left only "Error executing tool ..."."""
+    results = asyncio.run(_expected_errors(tmp_path))
+    expected = {
+        "findings": "call scan_project first", "dashboard": "call scan_project first",
+        "severity": "severity_min must be one of", "directory": "not a directory",
+        "ledger directory": "not a directory", "categories": "unknown categories",
+        "category": "category must be one of", "playbook": "unknown playbook",
+    }
+    for name, text in expected.items():
+        result = results[name]
+        is_error = getattr(result, "is_error", None) if hasattr(result, "is_error") else result.isError
+        assert is_error and text in result.content[0].text, f"{name}: {result.content[0].text}"
