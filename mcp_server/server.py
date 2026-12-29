@@ -48,6 +48,9 @@ server = _Server(
 )
 
 
+# Expected failures must be raised as ToolError: the SDK hides the text of any other exception
+# ("Error executing tool <name>" only), so the model could not tell what to do next.
+
 def _root(path: str | None) -> Path:
     base = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
     p = Path(path) if path else base
@@ -55,7 +58,7 @@ def _root(path: str | None) -> Path:
         p = base / p
     p = p.resolve()
     if not p.is_dir():
-        raise ValueError(f"not a directory: {p}")
+        raise ToolError(f"not a directory: {p}")
     return p
 
 
@@ -123,7 +126,7 @@ def scan_project(path: str = ".", offline: bool = False, dashboard: bool = True,
     if categories:
         unknown = set(categories) - set(CATEGORIES)
         if unknown:
-            raise ValueError(f"unknown categories {sorted(unknown)}; valid: {list(CATEGORIES)}")
+            raise ToolError(f"unknown categories {sorted(unknown)}; valid: {list(CATEGORIES)}")
     return _run(path, categories or None, offline, dashboard, exclude)
 
 
@@ -131,7 +134,7 @@ def scan_project(path: str = ".", offline: bool = False, dashboard: bool = True,
 def scan_category(category: str, path: str = ".", offline: bool = False, dashboard: bool = False) -> dict:
     """Scan only one category: ai_agentic, claude_config, sast, deps or config_infra."""
     if category not in CATEGORIES or category == "dynamic":
-        raise ValueError(f"category must be one of {[c for c in CATEGORIES if c != 'dynamic']}")
+        raise ToolError(f"category must be one of {[c for c in CATEGORIES if c != 'dynamic']}")
     return _run(path, [category], offline, dashboard, None)
 
 
@@ -148,9 +151,12 @@ def get_findings(path: str = ".", severity_min: str = "low", category: str | Non
                  offset: int = 0, limit: int = 50) -> dict:
     """Return findings from the last scan of the project (run scan_project first), filtered by minimum
     severity (critical, high, medium, low, info) and optional category, with paging."""
+    levels = [s.value for s in Severity]
+    if severity_min not in levels:
+        raise ToolError(f"severity_min must be one of {levels}")
     last = load_last(_root(path))
     if not last:
-        raise ValueError("no previous scan found; call scan_project first")
+        raise ToolError("no previous scan found; call scan_project first")
     rank = Severity(severity_min).rank
     items = [f for f in last["findings"]
              if Severity(f["severity"]).rank >= rank and (not category or f["category"] == category)]
@@ -177,7 +183,7 @@ def get_playbook(name_or_rule_id: str) -> dict:
     path = (PLAYBOOKS / f"{name}.md").resolve()
     if path.parent != PLAYBOOKS.resolve() or not path.is_file():
         available = sorted(p.stem for p in PLAYBOOKS.glob("*.md"))
-        raise ValueError(f"unknown playbook {key!r}; available: {', '.join(available)}")
+        raise ToolError(f"unknown playbook {key!r}; available: {', '.join(available)}")
     return {"playbook": name, "markdown": path.read_text(encoding="utf-8")}
 
 
@@ -187,10 +193,10 @@ def generate_dashboard(path: str = ".", output_path: str | None = None) -> dict:
     root = _root(path)
     last = load_last(root)
     if not last:
-        raise ValueError("no previous scan found; call scan_project first")
+        raise ToolError("no previous scan found; call scan_project first")
     out = (root / output_path).resolve() if output_path else root / STATE_DIR / "dashboard.html"
     if not out.is_relative_to(root) or out.suffix.lower() != ".html":
-        raise ValueError("output_path must be an .html file inside the project")
+        raise ToolError("output_path must be an .html file inside the project")
     return {"dashboard": str(write_dashboard(last, out))}
 
 

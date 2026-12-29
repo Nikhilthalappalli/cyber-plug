@@ -99,11 +99,11 @@ def test_scan_never_imports_project_code(tmp_path):
 
 
 def test_dashboard_output_path_is_confined(hostile_repo):
-    from mcp_server.server import generate_dashboard
+    from mcp_server.server import ToolError, generate_dashboard
 
     scan(hostile_repo, network=False)
     for bad in ("../outside.html", str(hostile_repo.parent / "x.html"), "notes.txt"):
-        with pytest.raises(ValueError):
+        with pytest.raises(ToolError):
             generate_dashboard(path=str(hostile_repo), output_path=bad)
     assert generate_dashboard(path=str(hostile_repo), output_path="reports/d.html")["dashboard"].endswith("d.html")
 
