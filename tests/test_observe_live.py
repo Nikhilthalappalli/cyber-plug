@@ -2,7 +2,6 @@
 
 import http.client
 import json
-import os
 import shutil
 import socket
 import subprocess
@@ -196,23 +195,6 @@ def test_cli_serve_prints_link_and_serves(project):
 
 # --- a real browser connects and renders live (skipped without Chrome/Edge) ------------------
 
-def _browser():
-    for p in (shutil.which("chrome"), shutil.which("msedge"), r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-              r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"):
-        if p and os.path.exists(p):
-            return p
-    return None
-
-
-@pytest.mark.skipif(_browser() is None, reason="no Chrome or Edge for a headless render")
-def test_browser_renders_live_page(srv):
-    r = subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--timeout=4000", "--dump-dom", srv.url],
-                       capture_output=True, text=True, timeout=90, encoding="utf-8", errors="replace")
-    dom = r.stdout
-    assert '<div class="summary" id="summary"><p>In the last session' in dom
-    assert 'id="live" role="status">Live' in dom  # the event stream connected
-
-
 @pytest.fixture
 def browser():
     from cdp import Browser, find_browser
@@ -223,6 +205,33 @@ def browser():
     b = Browser(exe)
     yield b
     b.close()
+
+
+def test_browser_renders_live_page(srv, browser):
+    browser.open(srv.url)
+    # Wait for the event stream: it connects at its own pace after the page has loaded.
+    assert browser.wait_for("document.getElementById('live').textContent.startsWith('Live')")
+    assert browser.eval("document.getElementById('summary').textContent").startswith("In the last session")
+
+
+def test_browser_start_waits_while_chrome_writes_its_port(tmp_path, monkeypatch):
+    """On Windows the port file can exist but refuse to be read for a moment."""
+    from cdp import read_port
+
+    port_file = tmp_path / "DevToolsActivePort"
+    assert read_port(port_file) is None
+    port_file.write_text("")
+    assert read_port(port_file) is None
+    port_file.write_text("51")  # half written
+    assert read_port(port_file) is None
+    port_file.write_text("51234\n/devtools/browser/abc")
+    assert read_port(port_file) == 51234
+
+    def refuse(self, *args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "read_text", refuse)
+    assert read_port(port_file) is None
 
 
 TITLES = "Array.from(document.querySelectorAll('#bugs .title')).map(e => e.textContent).join('|')"

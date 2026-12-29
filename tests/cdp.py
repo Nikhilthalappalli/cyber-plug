@@ -71,6 +71,19 @@ class _WS:
         return self._recv_exact(n).decode("utf-8", "replace")
 
 
+def read_port(port_file: Path) -> int | None:
+    """Chrome's debugging port, or None while the file is missing or still being written.
+
+    Chrome writes the port, a newline and a path. On Windows, reading while Chrome still has the
+    file open raises PermissionError, so that also means "not yet".
+    """
+    try:
+        port, newline, _ = port_file.read_text().partition("\n")
+    except OSError:
+        return None
+    return int(port) if newline and port.strip().isdigit() else None
+
+
 class Browser:
     def __init__(self, exe: str):
         self.profile = tempfile.mkdtemp(prefix="cdp-")
@@ -79,12 +92,12 @@ class Browser:
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         port_file = Path(self.profile) / "DevToolsActivePort"
         deadline = time.time() + 30
-        while not port_file.exists() or not port_file.read_text().strip():
+        while (port := read_port(port_file)) is None:
             if time.time() > deadline:
                 self.close()
                 raise RuntimeError("browser did not start")
             time.sleep(0.1)
-        self.port = int(port_file.read_text().split()[0])
+        self.port = port
         self._id = 0
 
     def open(self, url: str) -> "Browser":
